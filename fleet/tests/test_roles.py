@@ -109,38 +109,6 @@ def test_admin_manages_access_and_every_action_is_logged(fleet):
             cx.exec("DELETE FROM admin_log")
 
 
-def test_desktop_sign_in_with_the_machines_worker_token(fleet):
-    call, store = fleet["call"], fleet["store"]
-    status, _, body = call("POST", "/auth/device", {}, headers={"Authorization": f"Bearer {fleet['alice']}"})
-    assert status == 200 and body["expires_in"] == 60
-    status, headers, _ = call("GET", body["claim"])
-    assert status == 303 and headers["Location"] == "/"
-    cookie = headers["Set-Cookie"].split(";")[0]
-    me = call("GET", "/api/v1/me", cookie=cookie)[2]
-    assert me["role"] == "user" and me["email"] == "alice@example.com"
-    assert [m["id"] for m in call("GET", "/api/v1/machines", cookie=cookie)[2]] == ["m-alice"]
-    # single use
-    status, headers, _ = call("GET", body["claim"])
-    assert status == 303 and "signin-expired" in headers["Location"] and "Set-Cookie" not in headers
-    # a worker token without an owner cannot sign anyone in
-    orphan = create_token(store, "kiosk", "worker")
-    assert call("POST", "/auth/device", {}, headers={"Authorization": f"Bearer {orphan}"})[0] == 403
-    # people tokens cannot ask for device codes
-    user = create_token(store, "Alice", "user", "alice@example.com")
-    assert call("POST", "/auth/device", {}, headers={"Authorization": f"Bearer {user}"})[0] == 401
-
-
-def test_expired_code_is_refused(fleet):
-    from agentdrift_fleet.hub import hash_token
-
-    store, call = fleet["store"], fleet["call"]
-    with store.tx(write=True) as cx:
-        cx.exec("INSERT INTO login_codes (code_hash, owner_email, machine_id, expires_at) VALUES (%s, %s, %s, %s)",
-                (hash_token("old-code"), "alice@example.com", "m-alice", "2000-01-01T00:00:00+00:00"))
-    status, headers, _ = call("GET", "/auth/claim?code=old-code")
-    assert status == 303 and "signin-expired" in headers["Location"]
-
-
 def test_proxy_mode_maps_emails_to_roles(store):
     hub = Hub(store, auth="proxy", admins=["Ada@example.com"], auditors=["ann@example.com"])
     assert hub.proxy_viewer("ada@example.com").role == "admin"
@@ -161,26 +129,3 @@ def test_upgrade_from_first_release_schema(tmp_path):
         row = cx.one("SELECT role, owner_email FROM tokens WHERE id = 't1'")
         cx.scalar("SELECT owner_email FROM machines LIMIT 1")
     assert row == {"role": "auditor", "owner_email": None}
-
-
-def test_desktop_open_gets_a_sign_in_link(fleet, tmp_path):
-    from agentdrift_fleet.desktop import device_url
-    from agentdrift_fleet.worker import WorkerConfig
-
-    cfg = WorkerConfig(hub=f"http://{fleet['host']}", home=tmp_path / "w", include_user=False)
-    cfg.save(fleet["alice"])
-    url = device_url(cfg)
-    assert url.startswith(f"http://{fleet['host']}/auth/claim?code=")
-    status, headers, _ = fleet["call"]("GET", url.split(fleet["host"], 1)[1])
-    assert status == 303 and "adh_session=" in headers["Set-Cookie"]
-
-
-@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows shortcuts")
-def test_desktop_install_creates_a_shortcut(tmp_path):
-    from agentdrift_fleet.desktop import install_shortcuts
-    from agentdrift_fleet.worker import WorkerConfig
-
-    home = tmp_path / "w"
-    WorkerConfig(hub="http://127.0.0.1:1", home=home).save("adw_x")
-    link = tmp_path / "Start Menu" / "agentdrift.lnk"
-    assert install_shortcuts(home, paths=[link]) == [link] and link.stat().st_size > 0

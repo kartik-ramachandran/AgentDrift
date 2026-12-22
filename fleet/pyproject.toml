@@ -22,9 +22,6 @@ agentdrift-fleet = "agentdrift_fleet.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.package-data]
-agentdrift_fleet = ["web/*.html"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "../src"]

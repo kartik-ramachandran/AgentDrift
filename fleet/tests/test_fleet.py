@@ -244,6 +244,13 @@ def _req(url, method, path, body=None, headers=None):
 def test_ui_requires_viewer_sign_in(hub):
     store, url, _ = hub
     host = url.split("//")[1]
+    status, headers, page = _req(url, "GET", "/")
+    page = page.decode("utf-8")
+    from importlib import resources
+
+    shared = resources.files("agentdrift").joinpath("web/index.html").read_text(encoding="utf-8")
+    assert status == 200 and '<meta name="agentdrift-mode" content="hub">' in page  # the same app as `agentdrift serve`, in hub mode
+    assert "const HubApp" in shared and "__TOKEN__" not in page and "__MODE__" not in page
     assert _req(url, "GET", "/api/v1/events")[0] == 401
     viewer = create_token(store, "auditor", "viewer")
     worker = create_token(store, "dev-01", "worker")

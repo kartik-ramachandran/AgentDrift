@@ -15,7 +15,10 @@
  └──────────────────────────────┘                   └──────────────────────────────┘
 ```
 
-One app serves everyone, and **what you see depends on your role**. Developers open it from the Start menu as a desktop app and see their own machines. Auditors and admins see the whole fleet.
+**One app, two homes.** The hub serves the same web app as the local `agentdrift serve` dashboard, so it looks and works the same everywhere:
+
+- **Local user hub** (`agentdrift serve` on a developer's machine): review changes, then approve or reject them next to the files.
+- **Admin hub** (`agentdrift-fleet hub`): audit across the fleet. **What you see depends on your role.** People see their own machines; auditors and admins see everything.
 
 The hub **audits; it does not approve**. Approvals stay where they are today: in each repository's `.agentdrift/` baseline, reviewed through git and CODEOWNERS. The hub shows those approvals and rejections next to everything else.
 
@@ -39,20 +42,9 @@ The hub **audits; it does not approve**. Approvals stay where they are today: in
 | **admin** | the platform team | the whole fleet, plus **People & access** and the **Admin log** | issue and revoke tokens, set machine owners |
 | worker | the reporter on each machine | — | send reports |
 
-- **How ownership works:** a machine belongs to the email on the worker token an admin issued for it. Admins can reassign a machine on the People & access page. A report can't change its own machine's owner.
+- **How ownership works:** a machine belongs to the email on the worker token an admin issued for it. When that person signs in to the hub, they see that machine. Admins can reassign a machine on the People & access page. A report can't change its own machine's owner.
 - **Scoping is enforced in the database queries,** not just in the UI. A user who asks for another person's machine or change gets 404.
 - **Every admin action is recorded:** creating a token, revoking one, or changing an owner. The admin log is append-only.
-
-## Desktop app (for developers)
-
-```powershell
-agentdrift-fleet desktop install     # Start menu + desktop shortcut "agentdrift" (Windows, current user)
-agentdrift-fleet open                # what the shortcut runs
-```
-
-- **Sign-in is automatic.** The shortcut asks the hub for a sign-in code, proving who the person is with the machine's enrolled worker token, and opens the hub in an Edge or Chrome app window (its own window and taskbar icon, no tabs). Nobody handles a personal token.
-- **The code is limited.** It works once and expires after 60 seconds, and the session it starts is a **user** session limited to the machines that person owns.
-- **Owner required.** A machine needs an owner (a worker token issued with `--email`, or set by an admin) before desktop sign-in works.
 
 ## Audit trail integrity
 
@@ -73,7 +65,6 @@ agentdrift-fleet hub serve                                       # http://127.0.
 agentdrift-fleet worker enroll --hub http://127.0.0.1:8780 --root C:\Code --agent-logs
 agentdrift-fleet worker run --once
 agentdrift-fleet worker schedule --apply                         # Windows Task Scheduler, every 15 min
-agentdrift-fleet desktop install                                 # Start-menu app for the machine's owner
 ```
 
 `agentdrift-fleet worker preview` prints exactly what the next report would send, without sending it.
@@ -83,7 +74,6 @@ agentdrift-fleet desktop install                                 # Start-menu ap
 - **Database:** PostgreSQL. The hub uses `psycopg` 3 (`pip install "agentdrift-fleet[postgres]"`) or `psycopg2` if that's what is installed. Give the hub's database role `INSERT` and `SELECT` on the audit tables. It never needs `UPDATE` or `DELETE` there; `current_state`, `machines`, `tokens` and `chain_head` do need updates.
 - **Run it:** use [deploy/Dockerfile](deploy/Dockerfile) or [deploy/docker-compose.yml](deploy/docker-compose.yml). Terminate TLS in front of it with a reverse proxy or platform ingress (for example Azure Container Apps), and start it with `--secure-cookies`.
 - **Sign-in:**
-  - **Developers:** the desktop app, using a one-time code proven by their machine's worker token.
   - **Personal tokens** (default `--auth token`): `user`, `auditor` and `admin` tokens give a session cookie that is HttpOnly, SameSite=Strict and lasts 12 hours. Admins create tokens on the People & access page, or with `hub token create`.
   - **Single sign-on:** `--auth proxy --admins a@x.com,b@x.com --auditors c@x.com` behind something that authenticates people and sets an identity header, for example Azure App Service / Container Apps authentication with `X-MS-CLIENT-PRINCIPAL-NAME`. Listed emails get admin or auditor; everyone else is a user who sees their own machines. Only do this where the proxy strips that header from incoming requests.
 - **Workers:**

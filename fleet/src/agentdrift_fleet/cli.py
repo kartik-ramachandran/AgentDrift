@@ -91,14 +91,6 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--every", type=int, default=15, help="minutes")
     s.add_argument("--apply", action="store_true", help="create the task now (current user, no admin needed)")
     s.set_defaults(func=cmd_worker_schedule)
-    # ---- desktop (for people, on their own machine)
-    s = sub.add_parser("open", parents=[home], help="open the hub as a desktop app, signed in as this machine's owner")
-    s.add_argument("--browser", action="store_true", help="open in a normal browser tab instead of an app window")
-    s.set_defaults(func=cmd_open)
-    desk = sub.add_parser("desktop", help="desktop integration").add_subparsers(metavar="ACTION")
-    s = desk.add_parser("install", parents=[home], help="add agentdrift to the Start menu and desktop (Windows, current user)")
-    s.add_argument("--no-desktop", action="store_true", help="Start menu only")
-    s.set_defaults(func=cmd_desktop_install)
     return p
 
 
@@ -130,7 +122,7 @@ def cmd_hub_token(args: argparse.Namespace) -> int:
         if not args.name:
             raise ValueError("--name is required")
         if args.role == "worker" and not args.email:
-            raise ValueError("worker tokens need --email: the machine's owner, who then sees it in the desktop app")
+            raise ValueError("worker tokens need --email: the machine's owner, who then sees it when they sign in to the hub")
         token = create_token(store, args.name, args.role, args.email)
         print(f"{args.role} token for {args.name} (shown once, store it safely):\n{token}")
         return 0
@@ -213,19 +205,3 @@ def cmd_worker_schedule(args: argparse.Namespace) -> int:
     proc = subprocess.run(cmd, capture_output=True, text=True)
     print(proc.stdout.strip() or proc.stderr.strip())
     return proc.returncode
-
-
-
-# ---- desktop
-def cmd_open(args: argparse.Namespace) -> int:
-    from .desktop import open_app
-
-    return open_app(_home(args), app_window=not args.browser)
-
-
-def cmd_desktop_install(args: argparse.Namespace) -> int:
-    from .desktop import install_shortcuts
-
-    for path in install_shortcuts(_home(args), desktop=not args.no_desktop):
-        print(f"created {path}")
-    return 0

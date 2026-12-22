@@ -81,6 +81,7 @@ def test_page_is_served_with_token_and_strict_csp(dashboard):
     status, headers, page = call("GET", "/")
     assert status == 200
     assert token in page and "__TOKEN__" not in page and "__NONCE__" not in page
+    assert '<meta name="agentdrift-mode" content="local">' in page
     csp = headers["Content-Security-Policy"]
     nonce = re.search(r"script-src 'nonce-([^']+)'", csp).group(1)
     assert f'<script nonce="{nonce}">' in page

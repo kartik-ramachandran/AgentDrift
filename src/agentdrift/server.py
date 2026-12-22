@@ -235,7 +235,7 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
     def page() -> str:
         # Read on every request: the file is small, and edits show up without restarting the server.
         text = resources.files("agentdrift").joinpath("web/index.html").read_text(encoding="utf-8")
-        return text.replace("__TOKEN__", token).replace("__NONCE__", nonce).replace("__LOGO__", f"data:image/png;base64,{logo}")
+        return text.replace("__TOKEN__", token).replace("__NONCE__", nonce).replace("__MODE__", "local").replace("__LOGO__", f"data:image/png;base64,{logo}")
 
     csp = (
         f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'; "

@@ -104,7 +104,7 @@ Agent denials are opt-in (`--agent-logs` or `agent_logs: true`) because they com
 
 ## Fleet audit (organisation-wide)
 
-[fleet/](fleet/) holds **agentdrift fleet**, a separate package. A worker on each machine reports agent configuration, repo decisions and agent denials to a central PostgreSQL hub. The hub keeps an append-only, hash-chained audit trail, and its read-only audit UI shows what changed across the organisation, where and when, and what happened around each change. See [fleet/README.md](fleet/README.md).
+[fleet/](fleet/) holds **agentdrift fleet**, a separate package. It uses the same web app as `agentdrift serve`: locally the app reviews and decides; on the hub it audits, and what it shows depends on the person's role (user, auditor or admin). A worker on each machine reports agent configuration, repo decisions and agent denials to a central PostgreSQL hub. The hub keeps an append-only, hash-chained audit trail, and its read-only audit UI shows what changed across the organisation, where and when, and what happened around each change. See [fleet/README.md](fleet/README.md).
 
 ## How approval works
 

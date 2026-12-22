@@ -39,8 +39,6 @@ CREATE TABLE IF NOT EXISTS decisions (
 CREATE TABLE IF NOT EXISTS denials (
   key TEXT PRIMARY KEY, machine_id TEXT, source TEXT, at TEXT, tool TEXT, preview TEXT, reason TEXT,
   reason_code TEXT, project TEXT, session TEXT, by_person INTEGER, received_at TEXT);
-CREATE TABLE IF NOT EXISTS login_codes (
-  code_hash TEXT PRIMARY KEY, owner_email TEXT NOT NULL, machine_id TEXT, expires_at TEXT NOT NULL, used_at TEXT);
 CREATE INDEX IF NOT EXISTS denials_at ON denials (at);
 CREATE INDEX IF NOT EXISTS denials_machine ON denials (machine_id, at);
 CREATE INDEX IF NOT EXISTS decisions_at ON decisions (at);

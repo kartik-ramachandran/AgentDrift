@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="agentdrift-token" content="__TOKEN__">
+<meta name="agentdrift-mode" content="__MODE__">
 <title>Agent change control</title>
 <link rel="icon" type="image/png" href="__LOGO__">
 <style nonce="__NONCE__">
@@ -428,7 +429,33 @@ dialog.palette { margin-top: 12vh; }
 .key-row .lbl { flex: 1; min-width: 0; }
 .key-row .keys { display: inline-flex; gap: 4px; align-items: center; color: var(--faint); font-size: 12px; }
 
+/* =============================================================================================
+   Hub mode views (fleet timeline, change detail, people & access)
+   ============================================================================================= */
+.grid.three { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.toolbar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.toolbar .line { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.ev { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 14px; padding: 12px; margin: 0 -12px; border-radius: 14px; border: 1px solid transparent;
+  background: none; width: calc(100% + 24px); text-align: left; cursor: pointer; font: inherit; color: inherit; transition: background .15s, border-color .15s; }
+.ev:hover { background: var(--bg-soft); border-color: var(--line); }
+.ev.static { cursor: default; } .ev.static:hover { background: none; border-color: transparent; }
+.ev .go { color: var(--faint); align-self: center; transition: transform .18s var(--ease), color .18s; } .ev:hover .go { color: var(--accent); transform: translateX(3px); }
+.ev .line1 { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.ev .when { color: var(--faint); font-size: 12.5px; } .ev .sum { color: var(--muted); margin-top: 2px; word-break: break-word; }
+.dot.critical { background: var(--crit-bg); color: var(--crit-ink); } .dot.high { background: var(--high-bg); color: var(--high-ink); }
+.dot.medium { background: var(--med-bg); color: var(--med-ink); } .dot.low { background: var(--low-bg); color: var(--low-ink); } .dot.info { background: var(--panel-2); color: var(--muted); }
+.where { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--muted); font-size: 12.5px; }
+.window { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--bg-soft); border: 1px solid var(--line); flex-wrap: wrap; }
+.solid-track { display: block; height: 14px; border-radius: 0 4px 4px 0; }
+.hero .figure .l { text-align: right; }
+.login { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px; background: radial-gradient(800px 400px at 20% 0%, var(--accent-soft), transparent 60%), var(--bg); }
+.login .sheet { width: min(440px, 100%); padding: 28px; }
+.login h1 { margin: 16px 0 6px; font-size: 22px; } .login p { color: var(--muted); margin: 0 0 18px; }
+.login input { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; background: var(--bg-soft); }
+.login input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--focus); background: var(--panel); }
+
 @media (max-width: 1100px) {
+  .grid.three { grid-template-columns: 1fr; }
   .app { grid-template-columns: 1fr; }
   aside.side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 12px 16px; }
   .workspace, .side-foot { display: none; }
@@ -486,6 +513,9 @@ dialog.palette { margin-top: 12vh; }
 // is inserted as text through h()/svg(), never as HTML.
 // =================================================================================================
 const TOKEN = document.querySelector('meta[name="agentdrift-token"]').content;
+// One app, two homes: "local" when served by `agentdrift serve` on a developer's machine (review and
+// decide), "hub" when served by `agentdrift-fleet hub` (audit; what you see depends on your role).
+const MODE = document.querySelector('meta[name="agentdrift-mode"]').content === "hub" ? "hub" : "local";
 const SEV = ["info", "low", "medium", "high", "critical"];
 const rank = (s) => (s ? SEV.indexOf(s) : -1);
 const ECO = {
@@ -498,7 +528,7 @@ const ECO = {
   "Other": { tag: "•", color: "#6b7280" },
 };
 const STATUS_LABEL = { new: "New", changed: "Changed", removed: "Removed", rejected: "Rejected", unsigned: "Signature missing", approved: "Approved", unverified: "Could not verify" };
-const PAGES = [
+let PAGES = [
   { id: "overview", label: "Overview", key: "1" }, { id: "review", label: "Review queue", key: "2" }, { id: "batch", label: "Batch review", key: "3" },
   { id: "inventory", label: "Inventory", key: "4" }, { id: "history", label: "History", key: "5" },
 ];
@@ -569,6 +599,14 @@ const ICONS = {
   sparkles: ["M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"],
   layers: ["m12 2-10 5 10 5 10-5-10-5z", "m2 12 10 5 10-5"],
   filter: ["M3 5h18", "M6 12h12", "M10 19h4"],
+  timeline: ["M3 12a9 9 0 1 0 3-6.7L3 8", "M3 3v5h5", "M12 7v5l4 2"], machines: ["M3 5h18v11H3z", "M8 21h8", "M12 16v5"], denials: ["m4 17 6-6-6-6", "M12 19h8"],
+  decisions: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", "m9 12 2 2 4-4"], integrity: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
+  people: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
+  adminlog: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h5"],
+  git: ["M6 3v12", "M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M18 9a9 9 0 0 1-9 9"],
+  clock: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z", "M12 6v6l4 2"], eye: ["M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"],
+  edit: ["M12 20h9", "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"], plus: ["M12 5v14", "M5 12h14"], minus: ["M5 12h14"],
+  logout: ["M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "m16 17 5-5-5-5", "M21 12H9"],
 };
 function icon(name, cls = "i") {
   return svg("svg", { class: cls, viewBox: "0 0 24 24", "aria-hidden": "true" }, ...(ICONS[name] || []).map((d) => svg("path", { d })));
@@ -698,7 +736,8 @@ async function loadDenials(refresh = false) {
 // ---------------------------------------------------------------- routing
 function parseRoute() {
   const parts = location.hash.replace(/^#\/?/, "").split("/");
-  const page = PAGES.some((p) => p.id === parts[0]) ? parts[0] : "overview";
+  const extra = MODE === "hub" ? ["event", "machine"] : [];
+  const page = PAGES.some((p) => p.id === parts[0]) || extra.includes(parts[0]) ? parts[0] : "overview";
   ui.route = { page, id: parts[1] ? decodeURIComponent(parts.slice(1).join("/")) : null };
 }
 function go(page, id) { location.hash = `#/${page}` + (id ? `/${encodeURIComponent(id)}` : ""); }
@@ -755,7 +794,7 @@ function renderChrome() {
   t.querySelector("input").checked = dark;
   $("keys-btn").replaceChildren(icon("keyboard", "i sm"));
 }
-function render() { renderChrome(); renderPage(); }
+function render() { if (MODE === "hub") { HubApp.render(); return; } renderChrome(); renderPage(); }
 function renderPage() {
   const page = $("page");
   if (ui.error) { page.replaceChildren(h("div", { class: "notice bad" }, icon("high"), h("div", {}, h("b", { text: "Could not scan" }), h("div", { text: ui.error })))); return; }
@@ -1316,12 +1355,13 @@ function paletteEntries(q) {
   const out = [];
   const pages = PAGES.filter((p) => m(p.label, p.id)).map((p) => ({ group: "Pages", icon: p.id, title: p.label, sub: `Go to ${p.label.toLowerCase()}`, keys: [p.key], run: () => go(p.id) }));
   const actions = [
-    { title: "Scan again", sub: "Re-read every agent surface", icon: "refresh", keys: ["R"], run: load },
+    MODE === "hub" ? { title: "Reload data", sub: "Fetch the latest from the hub", icon: "refresh", keys: ["R"], run: () => HubApp.reload() }
+      : { title: "Scan again", sub: "Re-read every agent surface", icon: "refresh", keys: ["R"], run: load },
     { title: document.documentElement.dataset.theme === "dark" ? "Switch to light mode" : "Switch to dark mode", sub: "Theme", icon: document.documentElement.dataset.theme === "dark" ? "sun" : "moon", keys: [], run: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
-    { title: "Show agent denials", sub: "Tool calls Claude Code and Copilot recorded as denied", icon: "terminal", keys: [], run: () => { location.hash = "#/history/denials"; } },
+    { title: "Show agent denials", sub: "Tool calls Claude Code and Copilot recorded as denied", icon: "terminal", keys: [], run: () => { location.hash = MODE === "hub" ? "#/denials" : "#/history/denials"; } },
     { title: "Keyboard shortcuts", sub: "Everything you can do from the keyboard", icon: "keyboard", keys: ["?"], run: openKeys },
   ].filter((a) => m(a.title, a.sub)).map((a) => ({ group: "Actions", ...a }));
-  const sfs = surfaces().filter((s) => m(s.label, s.id, s.source, s.ecosystem, s.status)).sort(bySeverity).slice(0, 40)
+  const sfs = (MODE === "hub" ? [] : surfaces()).filter((s) => m(s.label, s.id, s.source, s.ecosystem, s.status)).sort(bySeverity).slice(0, 40)
     .map((s) => ({ group: "Surfaces", eco: s.ecosystem, title: s.label, sub: s.source || s.id, sev: s.worst, status: s.status, run: () => go("review", s.id) }));
   return q ? [...sfs, ...pages, ...actions] : [...pages, ...actions, ...sfs.slice(0, 12)];
 }
@@ -1352,26 +1392,26 @@ $("palette").addEventListener("keydown", (e) => {
 });
 $("palette").addEventListener("click", (e) => { if (e.target === $("palette")) $("palette").close(); });
 
-const SHORTCUTS = [
-  { group: "Navigate", items: [
-    { icon: "search", label: "Search and jump anywhere", keys: [MOD, "K"] },
-    { icon: "overview", label: "Overview", keys: ["1"] }, { icon: "review", label: "Review queue", keys: ["2"] },
-    { icon: "batch", label: "Batch review", keys: ["3"] }, { icon: "inventory", label: "Inventory", keys: ["4"] }, { icon: "history", label: "History", keys: ["5"] }] },
-  { group: "Review", items: [
-    { icon: "updown", label: "Next / previous change", keys: ["J", "K"] }, { icon: "filter", label: "Filter this page", keys: ["/"] },
-    { icon: "shieldok", label: "Approve a critical change", keys: ["Hold"], note: "press and hold the button" }] },
-  { group: "Everywhere", items: [
-    { icon: "refresh", label: "Scan again", keys: ["R"] }, { icon: "moon", label: "Light / dark", keys: ["T"] },
-    { icon: "keyboard", label: "This sheet", keys: ["?"] }, { icon: "esc", label: "Close", keys: ["Esc"] }] },
-];
+function shortcutGroups() {
+  return [
+    { group: "Navigate", items: [{ icon: "search", label: "Search and jump anywhere", keys: [MOD, "K"] }, ...PAGES.filter((p) => p.key).map((p) => ({ icon: p.id, label: p.label, keys: [p.key] }))] },
+    MODE === "hub" ? { group: "Find", items: [{ icon: "filter", label: "Filter this page", keys: ["/"] }] }
+      : { group: "Review", items: [
+        { icon: "updown", label: "Next / previous change", keys: ["J", "K"] }, { icon: "filter", label: "Filter this page", keys: ["/"] },
+        { icon: "shieldok", label: "Approve a critical change", keys: ["Hold"], note: "press and hold the button" }] },
+    { group: "Everywhere", items: [
+      { icon: "refresh", label: MODE === "hub" ? "Reload data" : "Scan again", keys: ["R"] }, { icon: "moon", label: "Light / dark", keys: ["T"] },
+      { icon: "keyboard", label: "This sheet", keys: ["?"] }, { icon: "esc", label: "Close", keys: ["Esc"] }] },
+  ];
+}
 function openKeys() {
   if ($("palette").open) $("palette").close();
   $("keys-sheet").replaceChildren(
     h("div", { class: "keys-head" },
       h("span", { class: "badge" }, icon("keyboard")),
       h("button", { class: "icon-btn sm close", type: "button", "aria-label": "Close", onclick: () => $("keys").close() }, icon("x", "i sm")),
-      h("h2", { text: "Keyboard shortcuts" }), h("p", {}, "Move through reviews without touching the mouse. Deciding still happens on the page, on purpose.")),
-    h("div", { class: "keys-body" }, SHORTCUTS.map((g) => [h("div", { class: "keys-group", text: g.group }),
+      h("h2", { text: "Keyboard shortcuts" }), h("p", {}, MODE === "hub" ? "Move around the hub without touching the mouse." : "Move through reviews without touching the mouse. Deciding still happens on the page, on purpose.")),
+    h("div", { class: "keys-body" }, shortcutGroups().map((g) => [h("div", { class: "keys-group", text: g.group }),
       g.items.map((it) => h("div", { class: "key-row" }, h("span", { class: "ic" }, icon(it.icon, "i sm")),
         h("div", { class: "lbl" }, h("div", { text: it.label }), it.note ? h("div", { class: "faint", style: { fontSize: "12px" }, text: it.note }) : null),
         h("span", { class: "keys" }, it.keys.map((k, i) => [i ? h("span", { text: k === "K" && it.keys[0] === MOD ? "" : "/" }) : null, h("kbd", { text: k })]))))])),
@@ -1379,6 +1419,405 @@ function openKeys() {
   $("keys").showModal();
 }
 $("keys").addEventListener("click", (e) => { if (e.target === $("keys")) $("keys").close(); });
+
+// =================================================================================================
+// Hub mode: the same app, served by `agentdrift-fleet hub`. Users see the machines they own,
+// auditors the whole fleet, admins the fleet plus People & access. The hub only audits: deciding
+// on changes stays in the local app, next to the files.
+// =================================================================================================
+const SEG_ = seg, AVATAR_ = avatar;
+const HubApp = (() => {
+  const seg = (o, v, c, label) => SEG_(o, v, c, { label });
+  const avatar = (n, size = "sm") => AVATAR_(n, size);
+  const eco = ecoBadge, rich = richText, search = (v, f, p, id) => searchBox(v, f, p, id);
+  const empty = (t, x) => emptyState(t, x, false);
+  const card = (title, body, right) => h("div", { class: "card" }, h("div", { class: "card-h" }, title, h("span", { class: "right" }, right)), h("div", { class: "card-b" }, body));
+  const SEV_COLOR = { critical: "var(--crit)", high: "var(--high)", medium: "var(--med)", low: "var(--low)", info: "var(--info)" };
+  const CHANGE = { modified: "Modified", added: "Added", removed: "Removed", first_seen: "First report" };
+  const ALL = { overview: ["Overview", "My overview"], timeline: ["Timeline", "My changes"], machines: ["Machines", "My machines"], denials: ["Agent denials", "My denials"],
+    decisions: ["Decisions", "Decisions"], integrity: ["Integrity"], people: ["People & access"], adminlog: ["Admin log"] };
+  const ROLE_LABEL = { user: "Your machines", auditor: "Auditor", admin: "Admin" };
+  const hs = { me: null, role: "user", email: null, cache: {}, f: { q: "", severity: "", eco: "", change: "", days: 7, first: false, machine: "" },
+    dq: "", dsource: "", dreason: "", view: "after", tables: new Set(), newRole: "user", created: null, t: 0 };
+  const seesAll = () => hs.role === "admin" || hs.role === "auditor";
+  const sinceISO = (days) => new Date(Date.now() - days * 86400e3).toISOString();
+
+  function pagesFor(role) {
+    const ids = role === "admin" ? ["overview", "timeline", "machines", "denials", "decisions", "integrity", "people", "adminlog"]
+      : role === "auditor" ? ["overview", "timeline", "machines", "denials", "decisions", "integrity"] : ["overview", "timeline", "machines", "denials", "decisions"];
+    return ids.map((id, i) => ({ id, label: role === "user" && ALL[id][1] ? ALL[id][1] : ALL[id][0], key: i < 9 ? String(i + 1) : "" }));
+  }
+  async function api(path, body) {
+    const opts = { credentials: "same-origin", headers: { "X-Agentdrift": "1" } };
+    if (body !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    const res = await fetch(path, opts); let data = {}; try { data = await res.json(); } catch (_) {}
+    if (res.status === 401 && path !== "/auth/login") { hs.me = null; login(); throw new Error("signed out"); }
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+  }
+  async function get(path) { return (hs.cache[path] ||= await api(path)); }
+
+  // ---------------------------------------------------------------- sign in (personal token, or SSO via the proxy)
+  function login(error = "") {
+    document.querySelector(".app").classList.add("hidden");
+    const input = h("input", { type: "password", placeholder: "Personal token", autocomplete: "off", "aria-label": "Personal token" });
+    const err = h("div", { class: "error", role: "alert", text: error });
+    const submit = async () => {
+      try { await api("/auth/login", { token: input.value.trim() }); hs.cache = {}; $("login").remove(); location.hash = "#/overview"; boot(); }
+      catch (e) { err.textContent = e.message; }
+    };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    const old = $("login"); if (old) old.remove();
+    document.body.append(h("div", { class: "login", id: "login" }, h("div", { class: "sheet" },
+      h("img", { class: "logo", src: document.querySelector('link[rel="icon"]').href, alt: "" }),
+      h("h1", { text: "agentdrift hub" }),
+      h("p", {}, "Sign in with the personal token your admin gave you. People see their own machines; auditors and admins see the whole fleet."),
+      input, h("div", { style: { height: "12px" } }), err, h("button", { class: "btn primary", type: "button", style: { width: "100%", marginTop: "8px" }, onclick: submit }, "Sign in"))));
+    input.focus();
+  }
+
+  // ---------------------------------------------------------------- chrome: same shell as the local app
+  function chrome() {
+    $("menu").replaceChildren(...PAGES.map((pg) => h("a", { href: `#/${pg.id}`,
+      "aria-current": ui.route.page === pg.id || (pg.id === "timeline" && ui.route.page === "event") || (pg.id === "machines" && ui.route.page === "machine") ? "page" : null },
+      icon(pg.id), pg.label, h("span", { style: { marginLeft: "auto" } }), pg.key ? h("kbd", { text: pg.key }) : null)));
+    $("workspace").replaceChildren(h("div", { class: "eyebrow", text: "Fleet hub" }), h("div", { class: "v", text: location.host }),
+      h("div", { class: "s", text: seesAll() ? "Every machine reporting to this hub" : "The machines you own" }));
+    $("me").replaceChildren(h("div", { class: "me" }, avatar(hs.me || "?", "lg"),
+      h("div", { class: "who" }, h("div", { class: "name", text: hs.me || "" }), h("div", { class: "mail", text: hs.email || "" }),
+        h("div", { class: "sig", style: { color: hs.role === "admin" ? "var(--crit-ink)" : hs.role === "auditor" ? "var(--accent)" : "var(--good-ink)" } }, icon("shieldok", "i xs"), ROLE_LABEL[hs.role] || hs.role)),
+      h("button", { class: "icon-btn sm", type: "button", title: "Sign out", style: { marginLeft: "auto" }, onclick: async () => { await api("/auth/logout", {}); location.reload(); } }, icon("logout", "i sm"))));
+    const page = PAGES.find((p) => p.id === ui.route.page);
+    $("crumbs").replaceChildren(...(page ? [h("b", { text: page.label })]
+      : [h("a", { href: ui.route.page === "event" ? "#/timeline" : "#/machines", text: ui.route.page === "event" ? PAGES[1].label : PAGES[2].label }), icon("chevron", "i xs"),
+         h("b", { text: ui.route.page === "event" ? `Change #${ui.route.id}` : "Machine" })]));
+    $("cmdk").replaceChildren(icon("search", "i sm"), h("span", { text: "Jump to a page or action…" }), h("kbd", { text: MOD }), h("kbd", { text: "K" }));
+    $("scanned").textContent = hs.role === "user" ? "" : "Read-only audit";
+    $("rescan").replaceChildren(icon("refresh", "i sm")); $("rescan").title = "Reload data  (R)"; $("rescan").disabled = false;
+    const t = $("theme-switch");
+    if (!t.firstChild) {
+      t.append(icon("sun", "i sm"), h("input", { type: "checkbox", role: "switch", "aria-label": "Dark mode", onchange: (e) => setTheme(e.target.checked ? "dark" : "light") }),
+        h("span", { class: "track", "aria-hidden": "true" }), icon("moon", "i sm"));
+      t.style.gap = "8px"; t.style.color = "var(--faint)";
+    }
+    t.querySelector("input").checked = document.documentElement.dataset.theme === "dark";
+    $("keys-btn").replaceChildren(icon("keyboard", "i sm"));
+  }
+  async function render() {
+    chrome();
+    const page = $("page");
+    page.replaceChildren(h("div", { class: "skeleton", style: { height: "120px", marginBottom: "16px" } }), h("div", { class: "skeleton", style: { height: "320px" } }));
+    try {
+      const fn = { overview: pageOverview, timeline: pageTimeline, event: pageEvent, machines: pageMachines, machine: pageMachine, denials: pageDenials,
+        decisions: pageDecisions, integrity: pageIntegrity, people: pagePeople, adminlog: pageAdminLog }[ui.route.page] || pageOverview;
+      const content = await fn();
+      page.replaceChildren(h("div", { class: "fade-in" }, ...[].concat(content)));
+      requestAnimationFrame(() => placeThumbs(page));
+    } catch (e) { if (e.message !== "signed out") page.replaceChildren(h("div", { class: "notice bad" }, icon("high"), h("div", { text: e.message }))); }
+  }
+  function reload() { hs.cache = {}; render(); }
+  async function boot() {
+    const me = await api("/api/v1/me").catch(() => ({}));
+    if (!me.who) return login();
+    hs.me = me.who; hs.role = me.role || "user"; hs.email = me.email;
+    PAGES = pagesFor(hs.role);
+    document.querySelector(".app").classList.remove("hidden");
+    parseRoute(); render();
+  }
+
+  // ---------------------------------------------------------------- overview
+  async function pageOverview() {
+    const [s, v] = await Promise.all([get("/api/v1/summary?days=30"), seesAll() ? get("/api/v1/verify") : Promise.resolve(null)]);
+    const mine = hs.role === "user";
+    const hi = (s.by_severity.critical || 0) + (s.by_severity.high || 0);
+    const hero = h("section", { class: `hero ${hi ? "fail" : "pass"}` }, h("div", {},
+      h("span", { class: "kicker" }, icon(hi ? "high" : "check", "i sm"), hi ? "Risky changes in the last 30 days" : "No high-risk changes in 30 days"),
+      h("h2", { text: mine ? (s.machines ? (hi ? `${plural(hi, "high or critical change")} on your ${plural(s.machines, "machine")}` : `Your ${plural(s.machines, "machine")}: nothing alarming`) : "No machines linked to you yet")
+        : hi ? `${plural(hi, "high or critical change")} across ${plural(s.machines, "machine")}` : `${plural(s.machines, "machine")} reporting, nothing alarming` }),
+      h("p", { text: `${s.active_24h} of ${s.machines} machines reported in the last 24 hours. ${s.changes} configuration changes, ${s.denials} tool calls stopped at runtime and ${s.decisions} recorded decisions in the last 30 days.` }),
+      h("div", { class: "ctas" },
+        h("button", { class: "btn primary", type: "button", onclick: () => { hs.f.severity = "high"; hs.f.days = 30; go("timeline"); } }, "Investigate high-risk changes", icon("arrow", "i sm arrow")),
+        v ? h("button", { class: "btn", type: "button", onclick: () => go("integrity") }, icon(v.ok ? "check" : "x", "i sm"), v.ok ? `Audit trail intact · ${v.events} events` : "Audit trail BROKEN") : null)),
+      h("div", { class: "figure" }, h("div", { class: "big", text: s.changes }), h("div", { class: "l", text: "changes in 30 days" })));
+    const kpis = h("section", { class: "grid kpis" },
+      kpi(mine ? "My machines" : "Machines", s.machines, `${s.active_24h} active in 24 h`, "accent", "machines", () => go("machines")),
+      kpi("High-risk changes", hi, "critical + high, 30 days", hi ? "crit" : "good", "high", () => { hs.f.severity = "high"; hs.f.days = 30; go("timeline"); }),
+      kpi("Risky config now", (s.risky_now.critical || 0) + (s.risky_now.high || 0), "surfaces granting broad power", "", "critical", () => go("machines")),
+      kpi("Agent denials", s.denials, `${s.denials_by_person} by a person, 30 days`, "", "terminal", () => go("denials")),
+      kpi("Unapproved in repos", s.unapproved_repo_surfaces, "drifted from a repo baseline", s.unapproved_repo_surfaces ? "crit" : "good", "decisions", () => go("decisions")));
+    return [head(mine ? "Your agents" : "Fleet overview", mine ? "The AI agent configuration on the machines you own, what changed, and what your agents were stopped from doing."
+        : "Every machine reporting to this hub, and what changed in their agent configuration."),
+      mine && !s.machines ? h("div", { class: "notice", style: { marginBottom: "16px" } }, icon("info"), h("div", { text: "No machine is linked to your email yet. Ask an admin to issue your machine's worker token with your email, or to set you as its owner." })) : null,
+      hero, h("div", { style: { height: "16px" } }), kpis, h("div", { style: { height: "16px" } }),
+      h("section", { class: "grid three" }, card("Changes per day by severity", perDayChart(s.per_day, "sev"), tableToggle("sev")), card("Changes by ecosystem", ecoBars(s.by_ecosystem))),
+      h("div", { style: { height: "16px" } }),
+      h("section", { class: "grid two" }, card(mine ? "My machines with changes" : "Machines with the riskiest changes", topMachines(s.top_machines)), card("Denials per day", perDayChart(s.denials_per_day, "den"), tableToggle("den")))];
+  }
+  function tableToggle(key) { return seg([{ value: "chart", label: "Chart" }, { value: "table", label: "Table" }], hs.tables.has(key) ? "table" : "chart", (v) => { v === "table" ? hs.tables.add(key) : hs.tables.delete(key); render(); }, "View"); }
+  function perDayChart(days, key) {
+    const series = key === "den" ? [["denial", "var(--series-1)", "Denials"]] : [["critical", SEV_COLOR.critical, "Critical"], ["high", SEV_COLOR.high, "High"], ["medium", SEV_COLOR.medium, "Medium"], ["low", SEV_COLOR.low, "Low"], ["info", SEV_COLOR.info, "Info"]];
+    if (hs.tables.has(key)) {
+      const rows = days.filter((d) => series.some(([k]) => d[k]));
+      if (!rows.length) return empty("Nothing yet", "No activity in this period.");
+      return h("table", { class: "data" }, h("thead", {}, h("tr", {}, h("th", { text: "Day" }), series.map(([, , l]) => h("th", { class: "num", text: l })))),
+        h("tbody", {}, rows.map((d) => h("tr", {}, h("td", { text: d.day }), series.map(([k]) => h("td", { class: "num", text: d[k] || 0 }))))));
+    }
+    const totals = days.map((d) => series.reduce((n, [k]) => n + (d[k] || 0), 0));
+    const max = Math.max(1, ...totals), step = max <= 4 ? 1 : Math.ceil(max / 4), top = Math.ceil(max / step) * step;
+    const W = 720, H = 190, L = 30, B = 22, T = 8, pw = W - L - 4, ph = H - B - T, slot = pw / days.length, cw = Math.min(24, Math.max(5, slot * .6));
+    const y = (v) => T + ph - (v / top) * ph;
+    const g = svg("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": key === "den" ? "Denials per day" : "Changes per day by severity" });
+    for (let v = 0; v <= top; v += step) { g.append(svg("line", { class: "grid-line", x1: L, x2: W - 4, y1: y(v), y2: y(v) })); g.append(svg("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, String(v))); }
+    days.forEach((d, i) => {
+      const x = L + i * slot + (slot - cw) / 2;
+      if ((days.length - 1 - i) % 7 === 0) g.append(svg("text", { x: x + cw / 2, y: H - 6, "text-anchor": "middle" }, new Date(d.day).toLocaleDateString(undefined, { month: "short", day: "numeric" })));
+      if (!totals[i]) return;
+      const grp = svg("g", {}); let acc = 0; const present = series.filter(([k]) => d[k]);
+      [...present].reverse().forEach(([k, c], j) => {
+        const val = d[k], yTop = y(acc + val), isTop = j === present.length - 1, hgt = (val / top) * ph - (isTop ? 0 : 2); acc += val;
+        const r = isTop ? Math.min(4, cw / 2, hgt) : 0;
+        grp.append(svg("path", { fill: c, d: `M${x},${yTop + hgt} L${x},${yTop + r} Q${x},${yTop} ${x + r},${yTop} L${x + cw - r},${yTop} Q${x + cw},${yTop} ${x + cw},${yTop + r} L${x + cw},${yTop + hgt} Z` }));
+      });
+      grp.append(svg("rect", { x: L + i * slot, y: T, width: slot, height: ph, fill: "transparent" }));
+      hover(grp, new Date(d.day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }), present.map(([k, c, l]) => [c, l, String(d[k])]));
+      g.append(grp);
+    });
+    return h("div", {}, series.length > 1 ? h("div", { class: "legend", style: { marginBottom: "8px" } }, series.map(([k, c, l]) => h("span", {}, h("span", { class: "sw", style: { background: c } }), icon(k, "i xs"), l))) : null, g);
+  }
+  function ecoBars(by) {
+    const rows = Object.entries(by).sort((a, b) => b[1] - a[1]); if (!rows.length) return empty("No changes", "Nothing changed in this period.");
+    const max = Math.max(...rows.map((r) => r[1]));
+    return h("div", { class: "bars" }, rows.map(([n, c]) => h("button", { class: "bar-row action", type: "button", onclick: () => { hs.f.eco = n; hs.f.days = 30; go("timeline"); } },
+      h("span", { class: "name" }, eco(n), h("span", { text: n })), h("span", {}, hover(h("span", { class: "solid-track", style: { width: `${Math.max(4, 100 * c / max)}%`, background: "var(--series-1)" } }), n, [["var(--series-1)", "Changes", String(c)]])),
+      h("span", { class: "tip", text: c }), go_())));
+  }
+  function topMachines(list) {
+    if (!list.length) return empty("Quiet", "No changes or denials reported in this period.");
+    return h("div", { class: "list" }, list.map((m) => h("button", { class: "row action", type: "button", onclick: () => go("machine", m.id) }, avatar(m.identity || m.hostname, ""),
+      h("div", { class: "t" }, h("b", { text: m.hostname || m.id }), h("span", { text: m.identity || "" })),
+      m.critical ? h("span", { class: "chip critical plain", text: `${m.critical} critical` }) : null, m.high ? h("span", { class: "chip high plain", text: `${m.high} high` }) : null,
+      h("span", { class: "chip neutral plain", text: `${m.changes} changes` }), m.denials ? h("span", { class: "chip accent plain", text: `${m.denials} denials` }) : null, go_())));
+  }
+
+  // ---------------------------------------------------------------- timeline
+  async function pageTimeline() {
+    const f = hs.f, params = new URLSearchParams({ limit: "300" });
+    if (f.days) params.set("since", sinceISO(f.days)); if (f.severity) params.set("severity", f.severity); if (f.eco) params.set("ecosystem", f.eco);
+    if (f.change) params.set("change", f.change); if (f.first) params.set("first_seen", "1"); if (f.q) params.set("q", f.q); if (f.machine) params.set("machine_id", f.machine);
+    const [data, s] = await Promise.all([api(`/api/v1/events?${params}`), get("/api/v1/summary?days=30")]);
+    const ecos = Object.keys(s.by_ecosystem).sort();
+    const tools = h("div", { class: "toolbar" },
+      h("div", { class: "line" }, search(f.q, (v) => { f.q = v; clearTimeout(hs.t); hs.t = setTimeout(render, 350); }, "Search surfaces, summaries, machines…"),
+        seg([{ value: 1, label: "24 h" }, { value: 7, label: "7 days" }, { value: 30, label: "30 days" }, { value: 0, label: "All" }], f.days, (v) => { f.days = v; render(); }, "Period"),
+        toggle(f.first, (v) => { f.first = v; render(); }, "Include first reports", { cls: "accent" })),
+      h("div", { class: "line" }, seg([{ value: "", label: "Any severity" }, { value: "critical", label: "Critical" }, { value: "high", label: "High+" }, { value: "medium", label: "Medium+" }], f.severity, (v) => { f.severity = v; render(); }, "Severity"),
+        chips([{ value: "", label: "Any change" }, { value: "modified", label: "Modified" }, { value: "added", label: "Added" }, { value: "removed", label: "Removed" }], f.change, (v) => { f.change = v; render(); }, "Change")),
+      ecos.length ? chips([{ value: "", label: "All ecosystems" }, ...ecos.map((e) => ({ value: e, label: e, badge: eco(e) }))], f.eco, (v) => { f.eco = v; render(); }, "Ecosystem") : null,
+      f.machine ? h("div", { class: "line" }, h("span", { class: "chip accent" }, icon("machines"), "One machine"), h("button", { class: "btn sm", type: "button", onclick: () => { f.machine = ""; render(); } }, "Show all machines")) : null);
+    const list = data.items.length ? timelineRows(data.items) : [empty("No changes match", "Widen the period or clear filters.")];
+    return [head(PAGES[1].label, "Every change to agent configuration, newest first. Open one to see exactly what changed and what happened around it."), tools,
+      h("div", { class: "card" }, h("div", { class: "card-b" }, list, data.more ? h("p", { class: "faint", text: "Showing the latest 300. Narrow the filters to see older changes." }) : null))];
+  }
+  function timelineRows(items) {
+    const out = []; let day = null;
+    for (const e of items) {
+      const d = dayKey(e.at); if (d !== day) { out.push(h("div", { class: "day", text: d })); day = d; }
+      const ic = e.change === "removed" ? "minus" : e.change === "added" ? "plus" : e.change === "first_seen" ? "eye" : "edit";
+      out.push(h("button", { class: "ev", type: "button", onclick: () => go("event", e.id) },
+        h("div", { class: `dot ${e.severity}` }, icon(ic, "i sm")),
+        h("div", { style: { minWidth: 0 } },
+          h("div", { class: "line1" }, sevChip(e.severity), eco(e.ecosystem), h("b", { text: e.label }), h("span", { class: "chip neutral plain", text: CHANGE[e.change] || e.change }), h("span", { class: "when", text: rel(e.at), title: full(e.at) })),
+          h("div", { class: "sum" }, rich(e.summary)),
+          h("div", { class: "where", style: { marginTop: "4px" } }, icon("machines", "i xs"), e.hostname || e.machine_id, e.repo ? [" · ", icon("git", "i xs"), e.repo] : null, " · ", h("span", { class: "mono", text: e.source || "" }))),
+        icon("chevron", "i sm go")));
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- one change
+  async function pageEvent() {
+    const d = await api(`/api/v1/events/${encodeURIComponent(ui.route.id)}`), e = d.event;
+    const window_ = h("div", { class: "window" }, icon("clock", "i sm"),
+      e.window_from ? h("span", {}, "Changed between ", h("b", { text: full(e.window_from) }), " and ", h("b", { text: full(e.at) })) : h("span", {}, "Observed at ", h("b", { text: full(e.at) })),
+      h("span", { class: "faint", text: `· reported ${rel(e.received_at)}` }));
+    const head_ = h("div", { class: "card" }, h("div", { class: "card-b" },
+      h("div", { style: { display: "flex", gap: "14px", alignItems: "flex-start" } }, eco(e.ecosystem),
+        h("div", { style: { flex: 1, minWidth: 0 } }, h("h2", { style: { margin: 0, fontSize: "21px" }, text: e.label }), h("div", { class: "mono muted", text: e.source }),
+          h("div", { class: "chips", style: { marginTop: "10px" } }, sevChip(e.severity), h("span", { class: "chip neutral plain", text: CHANGE[e.change] || e.change }),
+            h("button", { class: "chip accent plain", type: "button", style: { border: 0, cursor: "pointer" }, onclick: () => go("machine", e.machine_id) }, icon("machines"), e.hostname || e.machine_id),
+            e.repo ? h("span", { class: "chip neutral" }, icon("git"), e.repo) : null, h("span", { class: "chip neutral plain", text: e.scope.startsWith("repo:") ? "repository" : "machine config" })))),
+      h("div", { style: { height: "14px" } }), window_));
+    const findings = d.findings.length ? d.findings.map((f) => h("div", { class: "finding" }, h("div", {}, sevChip(f.severity)), h("div", { class: "msg" }, h("div", {}, rich(f.message)), f.diff ? diffView(f.diff) : null)))
+      : [h("p", { class: "muted", text: e.change === "first_seen" ? "First report of this surface from this machine. Its full configuration is below." : e.summary })];
+    const configTabs = seg([{ value: "after", label: e.change === "removed" ? "Last known" : "After" }, { value: "before", label: "Before" }], hs.view, (v) => { hs.view = v; render(); }, "Configuration");
+    const fields = hs.view === "before" ? d.before : (d.after || d.before);
+    const around = d.denials_nearby.length ? d.denials_nearby.map(denialRow) : [h("p", { class: "muted", text: "No tool calls were denied on this machine within two hours of this change." })];
+    const history = d.history.map((x) => h("button", { class: "ev", type: "button", onclick: () => go("event", x.id), style: x.id === e.id ? { background: "var(--accent-soft)" } : null },
+      h("div", { class: `dot ${x.severity}` }, icon(x.change === "removed" ? "minus" : x.change === "added" ? "plus" : x.change === "first_seen" ? "eye" : "edit", "i sm")),
+      h("div", {}, h("div", { class: "line1" }, sevChip(x.severity), h("span", { class: "chip neutral plain", text: CHANGE[x.change] || x.change }), h("span", { class: "when", text: full(x.at) })), h("div", { class: "sum" }, rich(x.summary))), go_()));
+    return [head(`Change #${e.id}`, "What changed, when, where, and what happened on that machine around the same time."), head_, h("div", { style: { height: "16px" } }),
+      h("section", { class: "grid three" },
+        h("div", { style: { display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 } }, card("What changed", findings), card("Configuration", fields ? fieldsTable(fields) : empty("Not available", "This version is not stored on the hub."), configTabs)),
+        h("div", { style: { display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 } },
+          card("Around this time on this machine", around),
+          card("Decisions about this surface", d.decisions.length ? d.decisions.map(decisionRow) : [h("p", { class: "muted", text: "No approval or rejection of this surface was reported from this machine's repositories." })]),
+          card("Same configuration elsewhere", d.same_config_elsewhere.length ? h("div", { class: "list" }, d.same_config_elsewhere.map((m) => h("button", { class: "row action", type: "button", onclick: () => go("machine", m.machine_id) }, icon("machines", "i sm"), h("div", { class: "t" }, h("b", { text: m.hostname || m.machine_id })), go_())))
+            : h("p", { class: "muted", text: "No other machine you can see has exactly this configuration." })),
+          card("History of this surface here", history.length ? history : h("p", { class: "muted", text: "No other changes." }))))];
+  }
+  function denialRow(d) {
+    return h("div", { class: "ev static" }, h("div", { class: `dot ${d.by_person ? "bad" : "neutral"}` }, icon("terminal", "i sm")),
+      h("div", { style: { minWidth: 0 } }, h("div", { class: "line1" }, eco(d.source === "GitHub Copilot" ? "GitHub Copilot" : "Claude Code"), h("b", { class: "mono", text: d.tool }),
+        h("span", { class: `chip ${d.by_person ? "bad" : d.reason_code === "permission-rule" ? "high" : "neutral"} plain`, text: d.reason }), h("span", { class: "when", text: full(d.at) })),
+        d.preview ? h("code", { class: "preview", text: d.preview }) : null, h("div", { class: "where", style: { marginTop: "4px" } }, icon("machines", "i xs"), d.hostname || d.machine_id, d.project ? [" · ", d.project] : null)), h("span"));
+  }
+  function decisionRow(d) {
+    const reject = d.decision === "reject";
+    return h("div", { class: "ev static" }, h("div", { class: `dot ${reject ? "bad" : "good"}` }, icon(reject ? "x" : "check", "i sm")),
+      h("div", { style: { minWidth: 0 } }, h("div", { class: "line1" }, avatar(d.by_name), h("b", { text: `${shortName(d.by_name)} ${reject ? "rejected" : "approved"}` }),
+        signedChip(d.signed), h("span", { class: "when", text: full(d.at) })),
+        d.note ? h("div", { class: "quote", text: d.note }) : null, h("div", { class: "where" }, icon("git", "i xs"), d.repo || "", " · ", icon("machines", "i xs"), d.hostname || "")), h("span"));
+  }
+
+  // ---------------------------------------------------------------- machines
+  async function pageMachines() {
+    const rows = await api("/api/v1/machines");
+    if (!rows.length) return [head(PAGES[2].label, "Machines reporting to this hub."), card(hs.role === "user" ? "No machines linked to you" : "No machines yet", h("div", {},
+      h("p", { class: "muted", text: hs.role === "user" ? "Ask an admin to issue your machine's worker token with your email." : "Enroll a machine:" }),
+      hs.role === "user" ? null : h("pre", { class: "preview", text: "agentdrift-fleet hub token create --name <machine> --role worker --email <owner>\nagentdrift-fleet worker enroll --hub <hub URL> --root C:\\Code --agent-logs\nagentdrift-fleet worker schedule --apply" })))];
+    return [head(PAGES[2].label, `${plural(rows.length, "machine")} ${hs.role === "user" ? "linked to you" : "reporting to this hub"}.`), h("div", { class: "card", style: { overflow: "auto" } }, h("table", { class: "data" },
+      h("thead", {}, h("tr", {}, ["Machine", "Last report", "Surfaces", "Broad grants now", "Unapproved", "Changes 7d", "Denials 7d", ""].map((t, i) => h("th", { class: i > 1 && i < 7 ? "num" : "", text: t })))),
+      h("tbody", {}, rows.map((m) => h("tr", { class: "click", tabindex: "0", onclick: () => go("machine", m.id), onkeydown: (ev) => { if (ev.key === "Enter") go("machine", m.id); } },
+        h("td", {}, h("span", { style: { display: "inline-flex", gap: "10px", alignItems: "center" } }, avatar(m.identity || m.hostname, ""), h("span", { class: "cell-t" }, h("b", { text: m.hostname || m.id }),
+          h("span", { text: `${seesAll() ? (m.owner_email ? `owner ${m.owner_email}` : "no owner") : m.identity || ""} · ${m.os || ""}` })))),
+        h("td", { text: rel(m.last_seen), title: full(m.last_seen) }), h("td", { class: "num", text: m.surfaces }),
+        h("td", { class: "num" }, m.risky_now ? h("span", { class: "chip high plain", text: m.risky_now }) : "0"), h("td", { class: "num" }, m.unapproved ? h("span", { class: "chip bad plain", text: m.unapproved }) : "0"),
+        h("td", { class: "num" }, String(m.changes_7d), m.high_7d ? h("span", { class: "chip critical plain", style: { marginLeft: "6px" }, text: `${m.high_7d} high+` }) : null), h("td", { class: "num", text: m.denials_7d }),
+        h("td", {}, icon("chevron", "i sm go")))))))];
+  }
+  async function pageMachine() {
+    const d = await api(`/api/v1/machines/${encodeURIComponent(ui.route.id)}`), m = d.machine;
+    const [ev, den] = await Promise.all([api(`/api/v1/events?machine_id=${encodeURIComponent(m.id)}&limit=50&first_seen=1`), api(`/api/v1/denials?machine_id=${encodeURIComponent(m.id)}&limit=50`)]);
+    const risky = d.surfaces.filter((s) => s.risk === "critical" || s.risk === "high");
+    const surfaces = h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Surface", "Where", "Broadest grant", "Repo baseline", "Since"].map((t) => h("th", { text: t })))),
+      h("tbody", {}, d.surfaces.sort((a, b) => rank(b.risk) - rank(a.risk)).map((s) => h("tr", {},
+        h("td", {}, h("span", { style: { display: "inline-flex", gap: "8px", alignItems: "center" } }, eco(s.ecosystem), h("span", { class: "cell-t" }, h("b", { text: s.label }), h("span", { class: "mono", text: s.source })))),
+        h("td", { text: s.repo || "machine" }), h("td", {}, sevChip(s.risk)),
+        h("td", {}, s.approved === "yes" ? h("span", { class: "chip good plain", text: "approved" }) : s.approved === "no" ? h("span", { class: "chip bad plain", text: "drifted" }) : h("span", { class: "faint", text: "—" })),
+        h("td", { text: rel(s.updated_at), title: full(s.updated_at) })))));
+    return [head(m.hostname || m.id, `${m.identity || ""} · ${m.os || ""} · last report ${rel(m.last_seen)}${seesAll() && m.owner_email ? ` · owner ${m.owner_email}` : ""}`,
+      h("button", { class: "btn", type: "button", onclick: () => { hs.f.machine = m.id; hs.f.days = 0; go("timeline"); } }, icon("timeline", "i sm"), "This machine's timeline")),
+      h("section", { class: "grid kpis" }, kpi("Surfaces now", d.surfaces.length, "agent config items", "accent", "overview", () => {}), kpi("Broad grants", risky.length, "critical or high on their own", risky.length ? "crit" : "good", "critical", () => {}),
+        kpi("Changes", ev.items.length, "most recent 50", "", "timeline", () => { hs.f.machine = m.id; hs.f.days = 0; go("timeline"); }), kpi("Denials", den.length, "most recent 50", "", "terminal", () => { hs.dq = m.hostname || ""; go("denials"); })),
+      h("div", { style: { height: "16px" } }),
+      h("section", { class: "grid three" }, card("Recent changes", ev.items.length ? timelineRows(ev.items) : empty("No changes", "Nothing reported yet.")),
+        card("Recent denials", den.length ? den.slice(0, 15).map(denialRow) : empty("No denials", "No tool calls stopped on this machine."))),
+      h("div", { style: { height: "16px" } }), h("div", { class: "card", style: { overflow: "auto" } }, h("div", { class: "card-h", text: "Agent configuration on this machine now" }), h("div", { class: "card-b" }, surfaces))];
+  }
+
+  // ---------------------------------------------------------------- denials & decisions
+  async function pageDenials() {
+    const all = await api("/api/v1/denials?limit=2000");
+    const by = (k) => { const m = {}; for (const d of all) m[d[k]] = (m[d[k]] || 0) + 1; return m; };
+    const src = by("source"), why = by("reason"), q = hs.dq.toLowerCase();
+    const list = all.filter((d) => (!hs.dsource || d.source === hs.dsource) && (!hs.dreason || d.reason === hs.dreason) && (!q || [d.tool, d.preview, d.project, d.hostname].join("\n").toLowerCase().includes(q)));
+    const out = []; let day = null;
+    for (const d of list.slice(0, 400)) { const k = dayKey(d.at); if (k !== day) { out.push(h("div", { class: "day", text: k })); day = k; } out.push(denialRow(d)); }
+    return [head(PAGES[3].label, "Tool calls that Claude Code and GitHub Copilot stopped: refused by a person, blocked by a rule or by auto mode."),
+      h("div", { class: "toolbar" }, h("div", { class: "line" }, search(hs.dq, (v) => { hs.dq = v; clearTimeout(hs.t); hs.t = setTimeout(render, 300); }, "Search tool, command, project, machine…", "dq")),
+        chips([{ value: "", label: "All agents", count: all.length }, ...Object.keys(src).sort().map((s) => ({ value: s, label: s, badge: eco(s), count: src[s] }))], hs.dsource, (v) => { hs.dsource = v; render(); }, "Agent"),
+        chips([{ value: "", label: "Any reason" }, ...Object.keys(why).sort((a, b) => why[b] - why[a]).map((r) => ({ value: r, label: r, count: why[r] }))], hs.dreason, (v) => { hs.dreason = v; render(); }, "Reason")),
+      h("div", { class: "card" }, h("div", { class: "card-b" }, out.length ? out : empty("No denials", "Nothing matches, or the workers are not sending agent logs (enroll with --agent-logs).")))];
+  }
+  async function pageDecisions() {
+    const all = await api("/api/v1/decisions?limit=1000");
+    const out = []; let day = null;
+    for (const d of all) { const k = dayKey(d.at); if (k !== day) { out.push(h("div", { class: "day", text: k })); day = k; } out.push(decisionRow(d)); }
+    return [head("Decisions", "Approvals and rejections recorded in repositories (.agentdrift/approvals.jsonl), as reported by machines."),
+      h("div", { class: "card" }, h("div", { class: "card-b" }, out.length ? out : empty("No decisions reported", "Repositories with an agentdrift baseline report their decisions here.")))];
+  }
+  async function pageIntegrity() {
+    const v = await api("/api/v1/verify");
+    return [head("Integrity", "Is the audit trail complete and unedited?"),
+      h("div", { class: `notice ${v.ok ? "good" : "bad"}` }, icon(v.ok ? "check" : "x"), h("div", {},
+        h("b", { text: v.ok ? `The audit trail is intact: ${v.events} change events, each linked to the one before.` : `The audit trail is broken${v.broken_at ? ` at change #${v.broken_at}` : ""}: ${v.reason}.` }),
+        v.ok ? h("div", { class: "mono", style: { marginTop: "6px", wordBreak: "break-all" }, text: `Head ${v.head}` }) : null)),
+      h("div", { style: { height: "16px" } }),
+      card("How this is protected", h("div", { class: "muted" },
+        h("p", {}, "Change events, decisions, denials, report records and the admin log are append-only: database triggers reject any update or delete, including TRUNCATE on PostgreSQL."),
+        h("p", {}, "Each change event stores a SHA-256 hash of its content and of the previous event. Editing, inserting or deleting any event breaks the chain, and this page (or ", h("code", { text: "agentdrift-fleet hub verify" }), ") shows where."),
+        h("p", {}, "Someone with full database-owner rights could rebuild the whole chain. Record the head hash above somewhere they cannot change (a ticket, a signed tag, a write-once log) and compare it later.")))];
+  }
+
+  // ---------------------------------------------------------------- admin: people & access, admin log
+  async function pagePeople() {
+    const d = await api("/api/v1/admin/people");
+    const people = d.tokens.filter((t) => t.role !== "worker"), workers = d.tokens.filter((t) => t.role === "worker");
+    const role = hs.newRole;
+    const name = h("input", { type: "text", placeholder: role === "worker" ? "Machine name, e.g. LAPTOP-123" : "Full name", "aria-label": "Name" });
+    const email = h("input", { type: "email", placeholder: role === "worker" ? "Owner's email (who sees this machine)" : "Work email", "aria-label": "Email" });
+    const err = h("div", { class: "error", role: "alert" });
+    const createBtn = h("button", { class: "btn primary", type: "button", onclick: async () => {
+      err.textContent = "";
+      try { hs.created = await api("/api/v1/admin/tokens", { role, name: name.value, email: email.value }); hs.cache = {}; render(); } catch (e) { err.textContent = e.message; } } }, icon("plus", "i sm"), "Create token");
+    const help = { user: "Sees only the machines they own.", auditor: "Reads the whole fleet. Cannot change anything.", admin: "Everything, plus this page. Every admin action is logged.",
+      worker: "A machine's reporter. The email sets the machine's owner." }[role];
+    const createCard = card("Create a token", h("div", { style: { display: "grid", gap: "12px" } },
+      seg([{ value: "user", label: "Person" }, { value: "auditor", label: "Auditor" }, { value: "admin", label: "Admin" }, { value: "worker", label: "Machine" }], role, (v) => { hs.newRole = v; render(); }, "Role"),
+      h("div", { class: "muted", text: help }),
+      h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap" } }, h("div", { class: "input", style: { flex: "1 1 220px" } }, name), h("div", { class: "input", style: { flex: "1 1 220px" } }, email), createBtn), err,
+      hs.created ? reveal(hs.created) : null));
+    const revokeBtn = (t) => {
+      if (t.revoked_at) return h("span", { class: "chip neutral plain", text: `revoked ${rel(t.revoked_at)}` });
+      const b = h("button", { class: "btn sm", type: "button" }, icon("x", "i xs"), "Revoke");
+      let armed = null;
+      b.addEventListener("click", async () => {
+        if (!armed) { b.replaceChildren(icon("x", "i xs"), "Confirm revoke"); b.style.color = "var(--crit-ink)"; b.style.borderColor = "var(--crit)";
+          armed = setTimeout(() => { armed = null; b.replaceChildren(icon("x", "i xs"), "Revoke"); b.style.color = ""; b.style.borderColor = ""; }, 4000); return; }
+        clearTimeout(armed); await api(`/api/v1/admin/tokens/${encodeURIComponent(t.id)}/revoke`, {}); hs.cache = {}; render();
+      });
+      return b;
+    };
+    const peopleTable = people.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Person", "Role", "Created", ""].map((x) => h("th", { text: x })))),
+      h("tbody", {}, people.map((t) => h("tr", {}, h("td", {}, h("span", { style: { display: "inline-flex", gap: "10px", alignItems: "center" } }, avatar(t.name, ""), h("span", { class: "cell-t" }, h("b", { text: t.name }), h("span", { text: t.owner_email || "" })))),
+        h("td", {}, h("span", { class: `chip ${t.role === "admin" ? "bad" : t.role === "auditor" ? "accent" : "good"} plain`, text: t.role })), h("td", { text: rel(t.created_at), title: full(t.created_at) }), h("td", { style: { textAlign: "right" } }, revokeBtn(t))))))
+      : empty("No personal tokens", "Create tokens for people, auditors and admins.");
+    const workerTable = workers.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Machine token", "Owner", "Bound to", "Last report", ""].map((x) => h("th", { text: x })))),
+      h("tbody", {}, workers.map((t) => h("tr", {}, h("td", { class: "cell-t" }, h("b", { text: t.name }), h("span", { class: "mono", text: t.id })), h("td", { text: t.owner_email || "no owner" }),
+        h("td", { text: t.hostname || (t.machine_id ? t.machine_id : "not used yet") }), h("td", { text: t.last_seen ? rel(t.last_seen) : "—" }), h("td", { style: { textAlign: "right" } }, revokeBtn(t))))))
+      : empty("No machine tokens", "Create one per machine with the Machine role.");
+    const ownerRows = d.machines.map((m) => {
+      const input = h("input", { type: "email", value: m.owner_email || "", placeholder: "owner@company.com", "aria-label": `Owner of ${m.hostname}` });
+      const save = h("button", { class: "btn sm", type: "button", onclick: async () => { await api(`/api/v1/admin/machines/${encodeURIComponent(m.id)}/owner`, { email: input.value }); hs.cache = {}; render(); } }, icon("check", "i xs"), "Save");
+      return h("tr", {}, h("td", { class: "cell-t" }, h("b", { text: m.hostname || m.id }), h("span", { text: m.identity || "" })),
+        h("td", { style: { minWidth: "280px" } }, h("div", { style: { display: "flex", gap: "8px" } }, h("div", { class: "input" }, input), save)), h("td", { text: rel(m.last_seen) }));
+    });
+    return [head("People & access", "Who can see what. People see only the machines they own; auditors and admins see the whole fleet. Every change here is written to the admin log."),
+      createCard, h("div", { style: { height: "16px" } }),
+      h("section", { class: "grid" }, card("People", peopleTable), card("Machines' owners", d.machines.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Machine", "Owner (sees it when signed in)", "Last report"].map((x) => h("th", { text: x })))), h("tbody", {}, ownerRows)) : empty("No machines yet", "Machines appear after their first report."))),
+      h("div", { style: { height: "16px" } }), card("Machine tokens", workerTable)];
+  }
+  function reveal(t) {
+    const box = h("code", { class: "preview", text: t.token });
+    const copy = h("button", { class: "btn sm", type: "button", onclick: () => { navigator.clipboard && navigator.clipboard.writeText(t.token); copy.replaceChildren(icon("check", "i xs"), "Copied"); } }, icon("copy", "i xs"), "Copy");
+    const next = t.role === "worker" ? `On ${t.name}: agentdrift-fleet worker enroll --hub ${location.origin} --root C:\\Code --agent-logs (paste the token when asked), then agentdrift-fleet worker schedule --apply`
+      : `Give this to ${t.name}. They sign in at ${location.origin} with it.`;
+    return h("div", { class: "notice good" }, icon("key"), h("div", { style: { minWidth: 0, flex: 1 } }, h("b", { text: `${t.role} token for ${t.name}: shown once, copy it now.` }), box,
+      h("div", { style: { marginTop: "6px" }, text: next })), copy);
+  }
+  async function pageAdminLog() {
+    const rows = await api("/api/v1/admin/log");
+    const label = { "token.create": "created a token", "token.revoke": "revoked a token", "machine.owner": "changed a machine's owner" };
+    return [head("Admin log", "Every action taken on People & access. Append-only."), h("div", { class: "card" }, h("div", { class: "card-b" }, rows.length ? rows.map((r) => {
+      const detail = JSON.parse(r.detail || "{}");
+      return h("div", { class: "ev static" }, h("div", { class: `dot ${r.action === "token.revoke" ? "bad" : "neutral"}` }, icon(r.action.startsWith("machine") ? "machines" : "key", "i sm")),
+        h("div", {}, h("div", { class: "line1" }, avatar(r.actor), h("b", { text: `${r.actor} ${label[r.action] || r.action}` }), h("span", { class: "chip neutral plain", text: r.target || "" }), h("span", { class: "when", text: full(r.at) })),
+          h("div", { class: "sum mono", text: Object.entries(detail).map(([k, v]) => `${k}: ${v ?? "—"}`).join("   ") })), h("span"));
+    }) : empty("Nothing yet", "Admin actions will appear here.")))];
+  }
+
+  return { boot, render, chrome, reload };
+})();
 
 // =================================================================================================
 // Wiring
@@ -1389,7 +1828,7 @@ function setTheme(t) {
   render();
 }
 try { const saved = localStorage.getItem("agentdrift-theme"); if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved; } catch (_) {}
-$("rescan").addEventListener("click", load);
+$("rescan").addEventListener("click", () => (MODE === "hub" ? HubApp.reload() : load()));
 $("cmdk").addEventListener("click", openPalette);
 $("keys-btn").addEventListener("click", openKeys);
 document.addEventListener("keydown", (e) => {
@@ -1397,12 +1836,12 @@ document.addEventListener("keydown", (e) => {
   if ($("palette").open || $("keys").open) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (/^[1-5]$/.test(e.key)) { go(PAGES[Number(e.key) - 1].id); e.preventDefault(); }
+  if (/^[1-9]$/.test(e.key) && PAGES[Number(e.key) - 1]) { go(PAGES[Number(e.key) - 1].id); e.preventDefault(); }
   else if (e.key === "/") { const q = $("q") || $("dq"); if (q) { q.focus(); e.preventDefault(); } }
-  else if (e.key === "r" || e.key === "R") load();
+  else if (e.key === "r" || e.key === "R") (MODE === "hub" ? HubApp.reload() : load());
   else if (e.key === "t" || e.key === "T") setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
   else if (e.key === "?") openKeys();
-  else if ((e.key === "j" || e.key === "k") && ui.route.page === "review") {
+  else if ((e.key === "j" || e.key === "k") && MODE === "local" && ui.route.page === "review") {
     const list = pending().filter((s) => matches(s, { useStatus: false })); if (!list.length) return;
     const i = list.findIndex((s) => s.id === ui.route.id);
     go("review", list[e.key === "j" ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1)].id);
@@ -1410,11 +1849,15 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("resize", () => placeThumbs());
 // Re-scan when the window regains focus (files may have been edited), but never while typing.
-window.addEventListener("focus", () => { const t = document.activeElement && document.activeElement.tagName; if (ui.S && t !== "TEXTAREA" && t !== "INPUT") load(); });
-setInterval(() => { if (ui.S) $("scanned").textContent = ui.loading ? "Scanning…" : `Scanned ${rel(ui.S.scanned_at)}`; }, 30000);
-parseRoute();
-render();
-load();
+if (MODE === "hub") {
+  HubApp.boot();
+} else {
+  window.addEventListener("focus", () => { const t = document.activeElement && document.activeElement.tagName; if (ui.S && t !== "TEXTAREA" && t !== "INPUT") load(); });
+  setInterval(() => { if (ui.S) $("scanned").textContent = ui.loading ? "Scanning…" : `Scanned ${rel(ui.S.scanned_at)}`; }, 30000);
+  parseRoute();
+  render();
+  load();
+}
 </script>
 </body>
 </html>

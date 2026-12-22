@@ -1,4 +1,7 @@
-"""The fleet hub: receives worker reports and serves one audit app whose data depends on the role.
+"""The fleet hub: receives worker reports and serves the agentdrift app in hub mode.
+
+It is the same web app as the local `agentdrift serve` dashboard (src/agentdrift/web/index.html);
+the hub serves it with mode "hub", and what it shows depends on the signed-in person's role.
 
 Roles
   worker   - a machine's reporter; may only POST reports. Bound to the first machine that uses it.
@@ -11,8 +14,6 @@ Scoping is applied in the queries, so a user asking for someone else's machine o
 Sign-in
   token   - people paste a personal token (role user/auditor/admin) once; a session cookie follows
             (HttpOnly, SameSite=Strict, Secure with --secure-cookies).
-  device  - the desktop app: the enrolled worker on a machine proves who its owner is and receives a
-            single-use code valid for 60 s, which the app window exchanges for a user session.
   proxy   - an authenticating reverse proxy (e.g. Azure App Service / Container Apps auth) sets an
             identity header; --admins / --auditors map emails to roles, everyone else is a user.
             Only use behind a proxy that strips that header from client requests.
@@ -41,7 +42,6 @@ from .store import Cx, Store
 
 MAX_BODY = 50 * 1024 * 1024
 SESSION_HOURS = 12
-CODE_SECONDS = 60
 SEV = ["info", "low", "medium", "high", "critical"]
 ROLES = ("worker", "user", "auditor", "admin")
 PEOPLE = ("user", "auditor", "admin")
@@ -346,30 +346,6 @@ def admin_set_owner(store: Store, actor: Viewer, machine_id: str, body: dict[str
     return {"ok": True}
 
 
-# --- desktop sign-in --------------------------------------------------------------------------------------
-
-def issue_login_code(store: Store, worker: dict[str, Any]) -> str:
-    """A machine's worker token vouches for its owner: return a single-use code for the desktop app."""
-    owner = norm_email(worker.get("owner_email"))
-    if not owner:
-        raise PermissionError("this machine has no owner yet: an admin needs to issue its worker token with an email")
-    code = secrets.token_urlsafe(32)
-    expires = (datetime.now(timezone.utc) + timedelta(seconds=CODE_SECONDS)).replace(microsecond=0).isoformat()
-    with store.tx(write=True) as cx:
-        cx.exec("INSERT INTO login_codes (code_hash, owner_email, machine_id, expires_at) VALUES (%s, %s, %s, %s)",
-                (hash_token(code), owner, worker.get("machine_id"), expires))
-    return code
-
-
-def redeem_login_code(store: Store, code: str) -> str | None:
-    with store.tx(write=True) as cx:
-        row = cx.one("SELECT * FROM login_codes WHERE code_hash = %s", (hash_token(code),))
-        if not row or row["used_at"] or row["expires_at"] < now():
-            return None
-        cx.exec("UPDATE login_codes SET used_at = %s WHERE code_hash = %s", (now(), row["code_hash"]))
-    return row["owner_email"]
-
-
 # --- HTTP -------------------------------------------------------------------------------------------------
 
 class Hub:
@@ -411,13 +387,16 @@ class Hub:
 
 def make_handler(hub: Hub):
     def page() -> bytes:
-        text = resources.files("agentdrift_fleet").joinpath("web/index.html").read_text(encoding="utf-8")
+        # One app for the local hub and the admin hub: the core package's page, served in hub mode.
+        web = resources.files("agentdrift").joinpath("web")
+        text = web.joinpath("index.html").read_text(encoding="utf-8")
         logo = ""
         try:
-            logo = base64.b64encode(resources.files("agentdrift").joinpath("web/logo-128.png").read_bytes()).decode("ascii")
+            logo = base64.b64encode(web.joinpath("logo-128.png").read_bytes()).decode("ascii")
         except (FileNotFoundError, OSError):
             pass
-        return text.replace("__NONCE__", hub.nonce).replace("__LOGO__", f"data:image/png;base64,{logo}").encode("utf-8")
+        return (text.replace("__NONCE__", hub.nonce).replace("__LOGO__", f"data:image/png;base64,{logo}")
+                .replace("__TOKEN__", "").replace("__MODE__", "hub").encode("utf-8"))
 
     csp = (f"default-src 'none'; script-src 'nonce-{hub.nonce}'; style-src 'nonce-{hub.nonce}'; connect-src 'self'; img-src data:; "
            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -487,12 +466,6 @@ def make_handler(hub: Hub):
                 return self._send(200, page(), "text/html; charset=utf-8")
             if url.path == "/healthz":
                 return self._json(200, {"ok": True})
-            if url.path == "/auth/claim":  # desktop app: exchange the one-time code for a session
-                email = redeem_login_code(hub.store, qs.get("code", ""))
-                if not email:
-                    return self._send(303, b"", "text/plain", {"Location": "/#/signin-expired"})
-                sid = hub.new_session(Viewer(email, "user", email))
-                return self._send(303, b"", "text/plain", {"Location": "/", "Set-Cookie": f"adh_session={sid}; Max-Age={SESSION_HOURS * 3600}; {cookie_flags}"})
             if not url.path.startswith("/api/v1/"):
                 return self._err(404, "not found")
             viewer = self._viewer()
@@ -546,15 +519,6 @@ def make_handler(hub: Hub):
                     except json.JSONDecodeError:
                         return self._err(400, "invalid JSON")
                     return self._json(200, ingest(hub.store, token, report, len(raw)))
-                if url.path == "/auth/device":  # called by `agentdrift-fleet open` with the machine's worker token
-                    token = self._bearer(("worker",))
-                    if not token:
-                        return self._err(401, "unknown or revoked worker token")
-                    try:
-                        code = issue_login_code(hub.store, token)
-                    except PermissionError as exc:
-                        return self._err(403, str(exc))
-                    return self._json(200, {"claim": f"/auth/claim?code={code}", "expires_in": CODE_SECONDS})
                 if url.path == "/auth/login":
                     if hub.auth != "token":
                         return self._err(400, "sign-in is handled by the proxy")
