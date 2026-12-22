@@ -73,7 +73,7 @@ def worker_token(store: Store) -> dict:
     token = create_token(store, "dev-01", "worker")
     from agentdrift_fleet.hub import find_token
 
-    return find_token(store, token, "worker")
+    return find_token(store, token, ("worker",))
 
 
 # --- storage -----------------------------------------------------------------------------------------

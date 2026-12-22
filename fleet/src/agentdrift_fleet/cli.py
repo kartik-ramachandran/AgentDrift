@@ -56,11 +56,15 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--auth", choices=["token", "proxy"], default="token", help="viewer sign-in: viewer tokens, or a header set by a reverse proxy")
     s.add_argument("--proxy-header", default="X-MS-CLIENT-PRINCIPAL-NAME", help="identity header trusted in --auth proxy mode")
     s.add_argument("--secure-cookies", action="store_true", help="mark cookies Secure and send HSTS (use behind HTTPS)")
+    s.add_argument("--admins", default="", help="--auth proxy: comma-separated emails that get the admin role")
+    s.add_argument("--auditors", default="", help="--auth proxy: comma-separated emails that get the auditor role (everyone else is a user)")
     s.set_defaults(func=cmd_hub_serve)
     s = hub.add_parser("token", parents=[db], help="create, list or revoke tokens")
     s.add_argument("action", choices=["create", "list", "revoke"])
     s.add_argument("--name", help="who or what the token is for (create) / token id (revoke)")
-    s.add_argument("--role", choices=["worker", "viewer"], default="worker")
+    s.add_argument("--role", choices=["worker", "user", "auditor", "admin", "viewer"], default="worker",
+                   help="worker: a machine's reporter; user: sees own machines; auditor: reads everything; admin: everything + people & access")
+    s.add_argument("--email", help="owner (worker) or person (user/auditor/admin); required for worker and user tokens")
     s.set_defaults(func=cmd_hub_token)
     s = hub.add_parser("verify", parents=[db], help="check the event hash chain (tamper evidence)")
     s.set_defaults(func=cmd_hub_verify)
@@ -87,6 +91,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--every", type=int, default=15, help="minutes")
     s.add_argument("--apply", action="store_true", help="create the task now (current user, no admin needed)")
     s.set_defaults(func=cmd_worker_schedule)
+    # ---- desktop (for people, on their own machine)
+    s = sub.add_parser("open", parents=[home], help="open the hub as a desktop app, signed in as this machine's owner")
+    s.add_argument("--browser", action="store_true", help="open in a normal browser tab instead of an app window")
+    s.set_defaults(func=cmd_open)
+    desk = sub.add_parser("desktop", help="desktop integration").add_subparsers(metavar="ACTION")
+    s = desk.add_parser("install", parents=[home], help="add agentdrift to the Start menu and desktop (Windows, current user)")
+    s.add_argument("--no-desktop", action="store_true", help="Start menu only")
+    s.set_defaults(func=cmd_desktop_install)
     return p
 
 
@@ -103,7 +115,9 @@ def cmd_hub_serve(args: argparse.Namespace) -> int:
 
     store = _db(args)
     store.init()
-    return serve(store, args.host, args.port, auth=args.auth, proxy_header=args.proxy_header, secure_cookies=args.secure_cookies)
+    split = lambda v: [x.strip() for x in v.split(",") if x.strip()]  # noqa: E731
+    return serve(store, args.host, args.port, auth=args.auth, proxy_header=args.proxy_header, secure_cookies=args.secure_cookies,
+                 admins=split(args.admins), auditors=split(args.auditors))
 
 
 def cmd_hub_token(args: argparse.Namespace) -> int:
@@ -115,7 +129,9 @@ def cmd_hub_token(args: argparse.Namespace) -> int:
     if args.action == "create":
         if not args.name:
             raise ValueError("--name is required")
-        token = create_token(store, args.name, args.role)
+        if args.role == "worker" and not args.email:
+            raise ValueError("worker tokens need --email: the machine's owner, who then sees it in the desktop app")
+        token = create_token(store, args.name, args.role, args.email)
         print(f"{args.role} token for {args.name} (shown once, store it safely):\n{token}")
         return 0
     if args.action == "revoke":
@@ -126,10 +142,10 @@ def cmd_hub_token(args: argparse.Namespace) -> int:
         print(f"revoked {args.name}")
         return 0
     with store.tx() as cx:
-        rows = cx.q("SELECT id, name, role, created_at, revoked_at, machine_id FROM tokens ORDER BY created_at")
+        rows = cx.q("SELECT id, name, role, owner_email, created_at, revoked_at, machine_id FROM tokens ORDER BY created_at")
     for r in rows:
         state = f"revoked {r['revoked_at']}" if r["revoked_at"] else "active"
-        print(f"{r['id']}  {r['role']:<6}  {r['name']:<30} {state:<30} machine={r['machine_id'] or '-'}")
+        print(f"{r['id']}  {r['role']:<7}  {r['name']:<28} {(r['owner_email'] or '-'):<32} {state:<28} machine={r['machine_id'] or '-'}")
     return 0
 
 
@@ -197,3 +213,19 @@ def cmd_worker_schedule(args: argparse.Namespace) -> int:
     proc = subprocess.run(cmd, capture_output=True, text=True)
     print(proc.stdout.strip() or proc.stderr.strip())
     return proc.returncode
+
+
+
+# ---- desktop
+def cmd_open(args: argparse.Namespace) -> int:
+    from .desktop import open_app
+
+    return open_app(_home(args), app_window=not args.browser)
+
+
+def cmd_desktop_install(args: argparse.Namespace) -> int:
+    from .desktop import install_shortcuts
+
+    for path in install_shortcuts(_home(args), desktop=not args.no_desktop):
+        print(f"created {path}")
+    return 0

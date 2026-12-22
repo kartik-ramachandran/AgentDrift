@@ -57,12 +57,15 @@ def ingest(store: Store, token: dict[str, Any], report: dict[str, Any], size: in
     with store.tx(write=True) as cx:
         if not token.get("machine_id"):
             cx.exec("UPDATE tokens SET machine_id = %s WHERE id = %s", (mid, token["id"]))
+        # The owner comes from the token an admin issued, never from the report: a machine cannot claim
+        # to belong to someone else. An admin can reassign it later; reports do not overwrite that.
+        owner = (token.get("owner_email") or "").strip().lower() or None
         cx.exec(
-            "INSERT INTO machines (id, hostname, os, identity, version, first_seen, last_seen, last_collected) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (id) DO UPDATE SET hostname = excluded.hostname, "
+            "INSERT INTO machines (id, hostname, os, identity, version, first_seen, last_seen, last_collected, owner_email) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (id) DO UPDATE SET hostname = excluded.hostname, "
             "os = excluded.os, identity = excluded.identity, version = excluded.version, last_seen = excluded.last_seen, "
-            "last_collected = excluded.last_collected",
-            (mid, machine.get("hostname"), machine.get("os"), machine.get("identity"), machine.get("version"), received, received, collected),
+            "last_collected = excluded.last_collected, owner_email = COALESCE(machines.owner_email, excluded.owner_email)",
+            (mid, machine.get("hostname"), machine.get("os"), machine.get("identity"), machine.get("version"), received, received, collected, owner),
         )
         for scope in report.get("scopes") or []:
             n_events, n_surfaces, scope_missing = _ingest_scope(store, cx, mid, scope, collected, received)

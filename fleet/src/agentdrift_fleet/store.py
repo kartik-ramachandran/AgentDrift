@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS decisions (
 CREATE TABLE IF NOT EXISTS denials (
   key TEXT PRIMARY KEY, machine_id TEXT, source TEXT, at TEXT, tool TEXT, preview TEXT, reason TEXT,
   reason_code TEXT, project TEXT, session TEXT, by_person INTEGER, received_at TEXT);
+CREATE TABLE IF NOT EXISTS login_codes (
+  code_hash TEXT PRIMARY KEY, owner_email TEXT NOT NULL, machine_id TEXT, expires_at TEXT NOT NULL, used_at TEXT);
 CREATE INDEX IF NOT EXISTS denials_at ON denials (at);
 CREATE INDEX IF NOT EXISTS denials_machine ON denials (machine_id, at);
 CREATE INDEX IF NOT EXISTS decisions_at ON decisions (at);
@@ -56,9 +58,13 @@ CREATE INDEX IF NOT EXISTS events_rank ON events (severity_rank, at);
 CREATE TABLE IF NOT EXISTS ingests (
   id {serial}, machine_id TEXT, received_at TEXT, collected_at TEXT, scopes INTEGER, surfaces INTEGER,
   events INTEGER, bytes INTEGER);
+CREATE TABLE IF NOT EXISTS admin_log (
+  id {serial}, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT, detail TEXT);
 """
 
-APPEND_ONLY = ("events", "decisions", "denials", "ingests")
+APPEND_ONLY = ("events", "decisions", "denials", "ingests", "admin_log")
+# Columns added after the first release: (table, column, type). init() adds any that are missing.
+MIGRATIONS = (("tokens", "owner_email", "TEXT"), ("machines", "owner_email", "TEXT"))
 
 _PG_GUARD = """
 CREATE OR REPLACE FUNCTION agentdrift_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -170,6 +176,10 @@ class Store:
                 cx.exec(statement)
             if cx.one("SELECT hash FROM chain_head WHERE id = 1") is None:
                 cx.exec("INSERT INTO chain_head (id, hash) VALUES (1, %s)", (GENESIS,))
+            for table, column, kind in MIGRATIONS:
+                if column not in self._columns(cx, table):
+                    cx.exec(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+            cx.exec("UPDATE tokens SET role = 'auditor' WHERE role = 'viewer'")  # 0.1 "viewer" = read everything
             if self.dialect == "postgres":
                 cx.exec(_PG_GUARD)
                 for table in APPEND_ONLY:
@@ -184,6 +194,12 @@ class Store:
                     for op in ("UPDATE", "DELETE"):
                         cx.exec(f"CREATE TRIGGER IF NOT EXISTS {table}_no_{op.lower()} BEFORE {op} ON {table} "
                                 f"BEGIN SELECT RAISE(ABORT, 'agentdrift: {table} is append-only'); END")
+
+    def _columns(self, cx: Cx, table: str) -> set[str]:
+        if self.dialect == "sqlite":
+            return {r["name"] for r in cx.q(f"PRAGMA table_info({table})")}
+        return {r["column_name"] for r in cx.q(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = %s AND table_schema = current_schema()", (table,))}
 
     # -- hash chain -------------------------------------------------------------------------
     @staticmethod

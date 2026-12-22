@@ -211,8 +211,16 @@ const ECO = { "Claude Code": ["CC", "#c4561f"], "Claude Managed Agents": ["MA", 
   "GitHub Copilot": ["GH", "#1f66c1"], "Microsoft 365 Copilot": ["M365", "#b23a6f"], "Ollama": ["OL", "#00751a"], "Other": ["•", "#6b7280"] };
 const SEV_COLOR = { critical: "var(--crit)", high: "var(--high)", medium: "var(--med)", low: "var(--low)", info: "var(--info)" };
 const CHANGE = { modified: "Modified", added: "Added", removed: "Removed", first_seen: "First report" };
-const PAGES = [["overview", "Overview"], ["timeline", "Timeline"], ["machines", "Machines"], ["denials", "Agent denials"], ["decisions", "Decisions"], ["integrity", "Integrity"]];
-const ui = { me: null, route: { page: "overview", id: null }, cache: {}, f: { q: "", severity: "", eco: "", change: "", days: 7, first: false, machine: "" }, dq: "", dsource: "", dreason: "", view: "after", tables: new Set() };
+const ALL_PAGES = { overview: ["Overview", "My overview"], timeline: ["Timeline", "My changes"], machines: ["Machines", "My machines"], denials: ["Agent denials", "My denials"],
+  decisions: ["Decisions", "Decisions"], integrity: ["Integrity"], people: ["People & access"], adminlog: ["Admin log"] };
+const ROLE_LABEL = { user: "Your machines", auditor: "Auditor", admin: "Admin" };
+let PAGES = [];
+function pagesFor(role) {
+  const ids = role === "admin" ? ["overview", "timeline", "machines", "denials", "decisions", "integrity", "people", "adminlog"]
+    : role === "auditor" ? ["overview", "timeline", "machines", "denials", "decisions", "integrity"] : ["overview", "timeline", "machines", "denials", "decisions"];
+  return ids.map((id) => [id, role === "user" && ALL_PAGES[id][1] ? ALL_PAGES[id][1] : ALL_PAGES[id][0]]);
+}
+const ui = { me: null, role: "user", email: null, route: { page: "overview", id: null }, cache: {}, f: { q: "", severity: "", eco: "", change: "", days: 7, first: false, machine: "" }, dq: "", dsource: "", dreason: "", view: "after", tables: new Set() };
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -230,7 +238,8 @@ const $ = (id) => document.getElementById(id);
 const ICONS = {
   overview: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"], timeline: ["M3 12a9 9 0 1 0 3-6.7L3 8", "M3 3v5h5", "M12 7v5l4 2"],
   machines: ["M3 5h18v11H3z", "M8 21h8", "M12 16v5"], denials: ["m4 17 6-6-6-6", "M12 19h8"], decisions: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", "m9 12 2 2 4-4"],
-  integrity: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"], chevron: ["m9 18 6-6-6-6"], search: ["M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z", "m21 21-4.3-4.3"],
+  integrity: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"], people: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
+  adminlog: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h5"], copy: ["M8 8h12v12H8z", "M4 16V4h12"], shield: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"], chevron: ["m9 18 6-6-6-6"], search: ["M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z", "m21 21-4.3-4.3"],
   refresh: ["M21 12a9 9 0 1 1-3-6.7L21 8", "M21 3v5h-5"], sun: ["M12 3v2", "M12 19v2", "M3 12h2", "M19 12h2", "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"], moon: ["M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"],
   critical: ["M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86L7.86 2z", "M12 8v4", "M12 16h.01"], high: ["M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z", "M12 9v4", "M12 17h.01"],
   medium: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z", "M12 8v4", "M12 16h.01"], low: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z", "M12 16v-4", "M12 8h.01"],
@@ -283,7 +292,7 @@ function kpi(label, value, sub, tone, ic, onclick) {
 }
 
 async function api(path, body) {
-  const opts = { credentials: "same-origin", headers: {} };
+  const opts = { credentials: "same-origin", headers: { "X-Agentdrift": "1" } };
   if (body !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
   const res = await fetch(path, opts); let data = {}; try { data = await res.json(); } catch (_) {}
   if (res.status === 401 && path !== "/auth/login") { ui.me = null; renderLogin(); throw new Error("signed out"); }
@@ -293,21 +302,24 @@ async function api(path, body) {
 async function get(path) { return (ui.cache[path] ||= await api(path)); }
 
 function parseRoute() { const p = location.hash.replace(/^#\/?/, "").split("/"); ui.route = { page: PAGES.some(([id]) => id === p[0]) || p[0] === "event" || p[0] === "machine" ? p[0] : "overview", id: p[1] ? decodeURIComponent(p[1]) : null }; }
+const sees_all = () => ui.role === "admin" || ui.role === "auditor";
 const go = (page, id) => { location.hash = `#/${page}` + (id ? `/${encodeURIComponent(id)}` : ""); };
 addEventListener("hashchange", () => { parseRoute(); renderPage(); scrollTo({ top: 0 }); });
 
 // ---------------------------------------------------------------- sign in
 function renderLogin(error = "") {
-  const input = h("input", { type: "password", placeholder: "adv_…", autocomplete: "off", "aria-label": "Viewer token" });
+  const input = h("input", { type: "password", placeholder: "Personal token", autocomplete: "off", "aria-label": "Personal token" });
   const err = h("div", { class: "error", role: "alert", text: error });
   const submit = async () => {
-    try { const r = await api("/auth/login", { token: input.value.trim() }); ui.me = r.who; ui.cache = {}; boot(); }
+    try { await api("/auth/login", { token: input.value.trim() }); ui.cache = {}; location.hash = "#/overview"; boot(); }
     catch (e) { err.textContent = e.message; }
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
   $("root").replaceChildren(h("div", { class: "login" }, h("div", { class: "sheet" },
     h("img", { class: "logo", src: document.querySelector('link[rel="icon"]').href, alt: "" }),
-    h("h1", { text: "Agent fleet audit" }), h("p", {}, "Sign in with a viewer token. Ask your hub administrator for one: ", h("code", { text: "agentdrift-fleet hub token create --role viewer" })),
+    h("h1", { text: "Agent fleet audit" }),
+    location.hash.includes("signin-expired") ? h("div", { class: "notice bad", style: { marginBottom: "14px" } }, icon("x", "i sm"), h("div", { text: "That sign-in link has expired or was already used. Open agentdrift again from the Start menu." })) : null,
+    h("p", {}, "On your own computer, open ", h("b", { text: "agentdrift" }), " from the Start menu and you are signed in automatically. Otherwise, sign in with the personal token your admin gave you."),
     input, h("div", { style: { height: "12px" } }), err, h("button", { class: "btn primary", type: "button", style: { width: "100%", marginTop: "8px" }, onclick: submit }, "Sign in"))));
   input.focus();
 }
@@ -319,12 +331,13 @@ function shell() {
     h("aside", { class: "side" },
       h("div", { class: "brand" }, h("img", { class: "logo", src: document.querySelector('link[rel="icon"]').href, alt: "" }), h("div", {}, h("b", { text: "agentdrift" }), h("span", { text: "Fleet audit" }))),
       h("nav", { class: "menu", id: "menu", "aria-label": "Pages" }),
-      h("div", { class: "side-foot" }, h("div", { class: "card-mini" }, h("div", { class: "eyebrow", text: "Signed in" }),
-        h("div", { style: { display: "flex", gap: "8px", alignItems: "center", marginTop: "4px" } }, avatar(ui.me || "?"), h("b", { text: ui.me || "" }),
+      h("div", { class: "side-foot" }, h("div", { class: "card-mini" }, h("div", { class: "eyebrow", text: `Signed in · ${ROLE_LABEL[ui.role] || ui.role}` }),
+        h("div", { style: { display: "flex", gap: "8px", alignItems: "center", marginTop: "4px", minWidth: "0" } }, avatar(ui.me || "?"),
+          h("b", { text: ui.me || "", title: ui.me || "", style: { minWidth: "0", flex: "1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }),
           h("button", { class: "icon-btn", type: "button", title: "Sign out", style: { marginLeft: "auto", width: "30px", height: "30px" }, onclick: async () => { await api("/auth/logout", {}); location.reload(); } }, icon("logout", "i sm")))))),
     h("div", { class: "main" },
       h("header", { class: "topbar" }, h("div", { class: "crumbs", id: "crumbs" }), h("span", { class: "spacer" }),
-        h("span", { class: "faint", style: { fontSize: "12px" }, text: "Read-only audit" }),
+        h("span", { class: `chip ${ui.role === "admin" ? "bad" : ui.role === "auditor" ? "accent" : "good"}` }, icon(ui.role === "user" ? "machines" : "shield"), ui.role === "user" ? (ui.email || "Your machines") : ROLE_LABEL[ui.role]),
         h("button", { class: "icon-btn", type: "button", title: "Reload data", onclick: () => { ui.cache = {}; renderPage(); } }, icon("refresh", "i sm")),
         h("button", { class: "icon-btn", type: "button", title: "Light / dark", onclick: () => { document.documentElement.dataset.theme = dark ? "light" : "dark"; try { localStorage.setItem("adh-theme", document.documentElement.dataset.theme); } catch (_) {} shell(); renderPage(); } }, icon(dark ? "sun" : "moon", "i sm"))),
       h("main", { class: "page", id: "page" }))));
@@ -339,7 +352,8 @@ async function renderPage() {
   const page = $("page");
   page.replaceChildren(h("div", { class: "skeleton", style: { height: "120px", marginBottom: "16px" } }), h("div", { class: "skeleton", style: { height: "320px" } }));
   try {
-    const fn = { overview: pageOverview, timeline: pageTimeline, event: pageEvent, machines: pageMachines, machine: pageMachine, denials: pageDenials, decisions: pageDecisions, integrity: pageIntegrity }[ui.route.page];
+    const fn = { overview: pageOverview, timeline: pageTimeline, event: pageEvent, machines: pageMachines, machine: pageMachine, denials: pageDenials, decisions: pageDecisions,
+      integrity: pageIntegrity, people: pagePeople, adminlog: pageAdminLog }[ui.route.page];
     const content = await fn();
     page.replaceChildren(h("div", { class: "fade-in" }, ...[].concat(content)));
     requestAnimationFrame(placeThumbs);
@@ -348,15 +362,17 @@ async function renderPage() {
 
 // ---------------------------------------------------------------- overview
 async function pageOverview() {
-  const [s, v] = await Promise.all([get("/api/v1/summary?days=30"), get("/api/v1/verify")]);
+  const [s, v] = await Promise.all([get("/api/v1/summary?days=30"), sees_all() ? get("/api/v1/verify") : Promise.resolve(null)]);
+  const mine = ui.role === "user";
   const hi = (s.by_severity.critical || 0) + (s.by_severity.high || 0);
   const hero = h("section", { class: `hero${hi ? " bad" : ""}` }, h("div", {},
     h("span", { class: "kicker" }, icon(hi ? "high" : "check", "i sm"), hi ? "Risky changes in the last 30 days" : "No high-risk changes in 30 days"),
-    h("h2", { text: hi ? `${plural(hi, "high or critical change")} across ${plural(s.machines, "machine")}` : `${plural(s.machines, "machine")} reporting, nothing alarming` }),
+    h("h2", { text: mine ? (s.machines ? (hi ? `${plural(hi, "high or critical change")} on your ${plural(s.machines, "machine")}` : `Your ${plural(s.machines, "machine")}: nothing alarming`) : "No machines linked to you yet")
+      : hi ? `${plural(hi, "high or critical change")} across ${plural(s.machines, "machine")}` : `${plural(s.machines, "machine")} reporting, nothing alarming` }),
     h("p", { text: `${s.active_24h} of ${s.machines} machines reported in the last 24 hours. ${s.changes} configuration changes, ${s.denials} tool calls stopped at runtime and ${s.decisions} recorded decisions in the last 30 days.` }),
     h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap" } },
       h("button", { class: "btn primary", type: "button", onclick: () => { ui.f.severity = "high"; ui.f.days = 30; go("timeline"); } }, "Investigate high-risk changes", icon("chevron", "i sm")),
-      h("button", { class: "btn", type: "button", onclick: () => go("integrity") }, icon(v.ok ? "check" : "x", "i sm"), v.ok ? `Audit trail intact · ${v.events} events` : "Audit trail BROKEN"))),
+      v ? h("button", { class: "btn", type: "button", onclick: () => go("integrity") }, icon(v.ok ? "check" : "x", "i sm"), v.ok ? `Audit trail intact · ${v.events} events` : "Audit trail BROKEN") : null)),
     h("div", {}, h("div", { class: "big", text: s.changes }), h("div", { class: "l", text: "changes in 30 days" })));
   const kpis = h("section", { class: "grid kpis" },
     kpi("Machines", s.machines, `${s.active_24h} active in 24 h`, "accent", "machines", () => go("machines")),
@@ -364,7 +380,9 @@ async function pageOverview() {
     kpi("Risky config now", (s.risky_now.critical || 0) + (s.risky_now.high || 0), "surfaces granting broad power", "", "critical", () => go("machines")),
     kpi("Agent denials", s.denials, `${s.denials_by_person} by a person, 30 days`, "", "denials", () => go("denials")),
     kpi("Unapproved in repos", s.unapproved_repo_surfaces, "drifted from a repo baseline", s.unapproved_repo_surfaces ? "crit" : "good", "decisions", () => go("decisions")));
-  return [head("Fleet overview", "Every machine running the agentdrift worker, and what changed in their agent configuration."), hero, h("div", { style: { height: "16px" } }), kpis, h("div", { style: { height: "16px" } }),
+  return [head(mine ? "Your agents" : "Fleet overview", mine ? "The AI agent configuration on the machines you own, what changed and what your agents were stopped from doing."
+      : "Every machine running the agentdrift worker, and what changed in their agent configuration."),
+    mine && !s.machines ? h("div", { class: "notice", style: { marginBottom: "16px" } }, icon("info"), h("div", { text: "No machine is linked to your email yet. Ask an admin to issue your machine's worker token with your email, or to set you as its owner." })) : null, hero, h("div", { style: { height: "16px" } }), kpis, h("div", { style: { height: "16px" } }),
     h("section", { class: "grid three" }, card("Changes per day by severity", perDayChart(s.per_day, "sev"), tableToggle("sev")), card("Changes by ecosystem", ecoBars(s.by_ecosystem))),
     h("div", { style: { height: "16px" } }),
     h("section", { class: "grid two" }, card("Machines with the riskiest changes", topMachines(s.top_machines)), card("Denials per day", perDayChart(s.denials_per_day, "den"), tableToggle("den")))];
@@ -510,7 +528,8 @@ async function pageMachines() {
   return [head("Machines", `${plural(rows.length, "machine")} reporting to this hub.`), h("div", { class: "card", style: { overflow: "auto" } }, h("table", { class: "data" },
     h("thead", {}, h("tr", {}, ["Machine", "Last report", "Surfaces", "Broad grants now", "Unapproved", "Changes 7d", "Denials 7d", ""].map((t, i) => h("th", { class: i > 1 && i < 7 ? "num" : "", text: t })))),
     h("tbody", {}, rows.map((m) => h("tr", { class: "click", tabindex: "0", onclick: () => go("machine", m.id), onkeydown: (e) => e.key === "Enter" && go("machine", m.id) },
-      h("td", {}, h("span", { style: { display: "inline-flex", gap: "10px", alignItems: "center" } }, avatar(m.identity || m.hostname, ""), h("span", { class: "cell-t" }, h("b", { text: m.hostname || m.id }), h("span", { text: `${m.identity || ""} · ${m.os || ""}` })))),
+      h("td", {}, h("span", { style: { display: "inline-flex", gap: "10px", alignItems: "center" } }, avatar(m.identity || m.hostname, ""), h("span", { class: "cell-t" }, h("b", { text: m.hostname || m.id }),
+        h("span", { text: `${sees_all() ? (m.owner_email ? `owner ${m.owner_email}` : "no owner") : m.identity || ""} · ${m.os || ""}` })))),
       h("td", { text: rel(m.last_seen), title: full(m.last_seen) }), h("td", { class: "num", text: m.surfaces }),
       h("td", { class: "num" }, m.risky_now ? h("span", { class: "chip high plain", text: m.risky_now }) : "0"), h("td", { class: "num" }, m.unapproved ? h("span", { class: "chip bad plain", text: m.unapproved }) : "0"),
       h("td", { class: "num" }, String(m.changes_7d), m.high_7d ? h("span", { class: "chip critical plain", style: { marginLeft: "6px" }, text: `${m.high_7d} high+` }) : null), h("td", { class: "num", text: m.denials_7d }),
@@ -574,13 +593,82 @@ async function pageIntegrity() {
       h("p", {}, "Someone with full database-owner rights could rebuild the whole chain. To guard against that, record the head hash above somewhere they cannot change, such as a ticket, a signed git tag or a write-once log, and compare it later.")))];
 }
 
+
+// ---------------------------------------------------------------- admin: people & access
+const created = { last: null };
+async function pagePeople() {
+  const d = await api("/api/v1/admin/people");
+  const people = d.tokens.filter((t) => t.role !== "worker"), workers = d.tokens.filter((t) => t.role === "worker");
+  const form = { role: ui.newRole || "user" };
+  const name = h("input", { class: "", type: "text", placeholder: form.role === "worker" ? "Machine name, e.g. LAPTOP-123" : "Full name", "aria-label": "Name" });
+  const email = h("input", { type: "email", placeholder: form.role === "worker" ? "Owner's email (who sees this machine)" : "Work email", "aria-label": "Email" });
+  const err = h("div", { class: "error", role: "alert" });
+  const createBtn = h("button", { class: "btn primary", type: "button", onclick: async () => {
+    err.textContent = "";
+    try { created.last = await api("/api/v1/admin/tokens", { role: form.role, name: name.value, email: email.value }); ui.cache = {}; renderPage(); }
+    catch (e) { err.textContent = e.message; } } }, icon("plus", "i sm"), "Create token");
+  const roleHelp = { user: "Sees only the machines they own. Usually not needed: people sign in from the desktop app.", auditor: "Reads the whole fleet. Cannot change anything.",
+    admin: "Everything, plus this page. Every admin action is logged.", worker: "A machine's reporter. The email sets the machine's owner." }[form.role];
+  const createCard = card("Create a token", h("div", { style: { display: "grid", gap: "12px" } },
+    seg([{ value: "user", label: "Person" }, { value: "auditor", label: "Auditor" }, { value: "admin", label: "Admin" }, { value: "worker", label: "Machine" }], form.role, (v) => { ui.newRole = v; renderPage(); }, "Role"),
+    h("div", { class: "muted", text: roleHelp }),
+    h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap" } }, h("div", { class: "input" }, name), h("div", { class: "input" }, email), createBtn), err,
+    created.last ? reveal(created.last) : null));
+  const revokeBtn = (t) => {
+    if (t.revoked_at) return h("span", { class: "chip neutral plain", text: `revoked ${rel(t.revoked_at)}` });
+    const b = h("button", { class: "btn sm", type: "button" }, icon("x", "i xs"), "Revoke");
+    let armed = null;
+    b.addEventListener("click", async () => {
+      if (!armed) { b.replaceChildren(icon("x", "i xs"), "Confirm revoke"); b.style.color = "var(--crit-ink)"; b.style.borderColor = "var(--crit)";
+        armed = setTimeout(() => { armed = null; b.replaceChildren(icon("x", "i xs"), "Revoke"); b.style.color = ""; b.style.borderColor = ""; }, 4000); return; }
+      clearTimeout(armed); await api(`/api/v1/admin/tokens/${encodeURIComponent(t.id)}/revoke`, {}); ui.cache = {}; renderPage(); });
+    return b;
+  };
+  const peopleTable = people.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Person", "Role", "Created", ""].map((x) => h("th", { text: x })))),
+    h("tbody", {}, people.map((t) => h("tr", {}, h("td", {}, h("span", { style: { display: "inline-flex", gap: "10px", alignItems: "center" } }, avatar(t.name, ""), h("span", { class: "cell-t" }, h("b", { text: t.name }), h("span", { text: t.owner_email || "" })))),
+      h("td", {}, h("span", { class: `chip ${t.role === "admin" ? "bad" : t.role === "auditor" ? "accent" : "good"} plain`, text: t.role })), h("td", { text: rel(t.created_at), title: full(t.created_at) }), h("td", { style: { textAlign: "right" } }, revokeBtn(t))))))
+    : empty("No personal tokens", "People on their own machines sign in from the desktop app; create tokens for auditors and admins.");
+  const workerTable = workers.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Machine token", "Owner", "Bound to", "Last report", ""].map((x) => h("th", { text: x })))),
+    h("tbody", {}, workers.map((t) => h("tr", {}, h("td", { class: "cell-t" }, h("b", { text: t.name }), h("span", { class: "mono", text: t.id })), h("td", { text: t.owner_email || "no owner" }),
+      h("td", { text: t.hostname || (t.machine_id ? t.machine_id : "not used yet") }), h("td", { text: t.last_seen ? rel(t.last_seen) : "—" }), h("td", { style: { textAlign: "right" } }, revokeBtn(t))))))
+    : empty("No machine tokens", "Create one per machine with the Machine role.");
+  const ownerRows = d.machines.map((m) => {
+    const input = h("input", { type: "email", value: m.owner_email || "", placeholder: "owner@company.com", "aria-label": `Owner of ${m.hostname}` });
+    const save = h("button", { class: "btn sm", type: "button", onclick: async () => { await api(`/api/v1/admin/machines/${encodeURIComponent(m.id)}/owner`, { email: input.value }); ui.cache = {}; renderPage(); } }, icon("check", "i xs"), "Save");
+    return h("tr", {}, h("td", { class: "cell-t" }, h("b", { text: m.hostname || m.id }), h("span", { text: m.identity || "" })), h("td", { style: { minWidth: "280px" } }, h("div", { style: { display: "flex", gap: "8px" } }, h("div", { class: "input" }, input), save)),
+      h("td", { text: rel(m.last_seen) }));
+  });
+  return [head("People & access", "Who can see what. People see only the machines they own; auditors and admins see the whole fleet. Every change here is written to the admin log."),
+    createCard, h("div", { style: { height: "16px" } }),
+    h("section", { class: "grid" }, card("People", peopleTable), card("Machines' owners", d.machines.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Machine", "Owner (sees it in the desktop app)", "Last report"].map((x) => h("th", { text: x })))), h("tbody", {}, ownerRows)) : empty("No machines yet", "Machines appear after their first report."))),
+    h("div", { style: { height: "16px" } }), card("Machine tokens", workerTable)];
+}
+function reveal(t) {
+  const box = h("code", { class: "preview", text: t.token });
+  const copy = h("button", { class: "btn sm", type: "button", onclick: () => { navigator.clipboard && navigator.clipboard.writeText(t.token); copy.replaceChildren(icon("check", "i xs"), "Copied"); } }, icon("copy", "i xs"), "Copy");
+  const next = t.role === "worker" ? `On ${t.name}: agentdrift-fleet worker enroll --hub ${location.origin} --root C:\\Code --agent-logs  (paste the token when asked), then agentdrift-fleet desktop install`
+    : `Give this to ${t.name}. They sign in at ${location.origin} with it.`;
+  return h("div", { class: "notice good" }, icon("key"), h("div", { style: { minWidth: 0, flex: 1 } }, h("b", { text: `${t.role} token for ${t.name}: shown once, copy it now.` }), box,
+    h("div", { style: { marginTop: "6px" }, text: next })), copy);
+}
+async function pageAdminLog() {
+  const rows = await api("/api/v1/admin/log");
+  const label = { "token.create": "created a token", "token.revoke": "revoked a token", "machine.owner": "changed a machine's owner" };
+  return [head("Admin log", "Every action taken on People & access. Append-only."), h("div", { class: "card" }, h("div", { class: "card-b" }, rows.length ? rows.map((r) => {
+    const detail = JSON.parse(r.detail || "{}");
+    return h("div", { class: "ev", style: { cursor: "default" } }, h("div", { class: `dot ${r.action === "token.revoke" ? "bad" : "neutral"}` }, icon(r.action.startsWith("machine") ? "machines" : "key", "i sm")),
+      h("div", {}, h("div", { class: "line1" }, avatar(r.actor), h("b", { text: `${r.actor} ${label[r.action] || r.action}` }), h("span", { class: "chip neutral plain", text: r.target || "" }), h("span", { class: "when", text: full(r.at) })),
+        h("div", { class: "sum mono", text: Object.entries(detail).map(([k, v]) => `${k}: ${v ?? "—"}`).join("   ") })), h("span"));
+  }) : empty("Nothing yet", "Admin actions will appear here.")))];
+}
+
 // ---------------------------------------------------------------- boot
 async function boot() {
   try { const saved = localStorage.getItem("adh-theme"); if (saved) document.documentElement.dataset.theme = saved; } catch (_) {}
   parseRoute();
   const me = await api("/api/v1/me").catch(() => ({}));
   if (!me.who) return renderLogin();
-  ui.me = me.who; shell(); renderPage();
+  ui.me = me.who; ui.role = me.role || "user"; ui.email = me.email; PAGES = pagesFor(ui.role); parseRoute(); shell(); renderPage();
 }
 addEventListener("resize", placeThumbs);
 boot();
