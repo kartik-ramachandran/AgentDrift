@@ -102,6 +102,10 @@ A local web app with five pages:
 
 Agent denials are opt-in (`--agent-logs` or `agent_logs: true`) because they come from your local session transcripts. The dashboard keeps only the tool, a redacted preview of up to 160 characters (secret-looking values become `•••`), the reason, the time and the project, never conversation text. Nothing leaves the machine.
 
+## Fleet audit (organisation-wide)
+
+[fleet/](fleet/) holds **agentdrift fleet**, a separate package. A worker on each machine reports agent configuration, repo decisions and agent denials to a central PostgreSQL hub. The hub keeps an append-only, hash-chained audit trail, and its read-only audit UI shows what changed across the organisation, where and when, and what happened around each change. See [fleet/README.md](fleet/README.md).
+
 ## How approval works
 
 `.agentdrift/` holds these files. Commit them.

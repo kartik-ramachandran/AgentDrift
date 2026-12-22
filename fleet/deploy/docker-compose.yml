@@ -1,0 +1,32 @@
+# A local or single-VM hub: PostgreSQL + the hub.
+# From the repository root:  docker compose -f fleet/deploy/docker-compose.yml up -d
+# Then create tokens:        docker compose -f fleet/deploy/docker-compose.yml exec hub agentdrift-fleet hub token create --name auditor --role viewer
+# Put a TLS reverse proxy in front before exposing it beyond this machine.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: agentdrift
+      POSTGRES_USER: agentdrift
+      POSTGRES_PASSWORD: ${AGENTDRIFT_DB_PASSWORD:?set AGENTDRIFT_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentdrift -d agentdrift"]
+      interval: 5s
+      retries: 20
+
+  hub:
+    build:
+      context: ../..
+      dockerfile: fleet/deploy/Dockerfile
+    environment:
+      AGENTDRIFT_HUB_DB: postgresql://agentdrift:${AGENTDRIFT_DB_PASSWORD}@db:5432/agentdrift
+    ports:
+      - "127.0.0.1:8780:8780"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
