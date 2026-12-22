@@ -9,7 +9,8 @@ description = "Flag when an agent's tools, prompts or permissions drift from wha
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6"]
-license = { text = "MIT" }
+license = { text = "AGPL-3.0-or-later" }
+classifiers = ["License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)"]
 
 [project.optional-dependencies]
 test = ["pytest>=7"]

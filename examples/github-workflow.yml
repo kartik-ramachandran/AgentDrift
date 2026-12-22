@@ -21,8 +21,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Replace with wherever you host agentdrift (a git URL, a wheel, or a vendored copy).
-      - run: pip install "agentdrift @ git+https://github.com/YOUR-ORG/agentdrift"
+      # The AgentDrift repository is private: give the job a fine-grained token with read access to
+      # kartik-ramachandran/AgentDrift, stored as the AGENTDRIFT_TOKEN repository secret.
+      - run: pip install "agentdrift @ git+https://x-access-token:${AGENTDRIFT_TOKEN}@github.com/kartik-ramachandran/AgentDrift"
+        env:
+          AGENTDRIFT_TOKEN: ${{ secrets.AGENTDRIFT_TOKEN }}
 
       # 1. Blocking: every agent surface must match an approved baseline entry.
       #    Annotations land on the changed files; a Markdown report goes to the job summary.

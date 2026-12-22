@@ -171,3 +171,11 @@ pytest
 ```
 
 Layout: `collectors/` turn files into normalized `Surface`s. `scan.py` walks the tree. `diff.py` grades changes. `baseline.py` stores approvals. `report.py` renders the output.
+
+## License
+
+Copyright (C) 2026 Kartik Ramachandran.
+
+agentdrift is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for details.
+
+Because the license is the AGPL, anyone who runs a modified version as a network service, such as a hosted dashboard, must offer that version's source to its users.
