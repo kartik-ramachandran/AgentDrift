@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "docs": {
+      "command": "python",
+      "args": ["tools/fake_mcp_server.py"],
+      "env": {"DOCS_TOKEN": "${DOCS_TOKEN}"}
+    }
+  }
+}

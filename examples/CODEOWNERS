@@ -1,0 +1,3 @@
+# Copy into .github/CODEOWNERS and enable "Require review from Code Owners" on the default branch.
+# Changing the approved agent baseline then needs a review from these people.
+/.agentdrift/        @YOUR-ORG/agent-approvers

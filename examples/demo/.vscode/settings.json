@@ -1,0 +1,12 @@
+{
+  // Copilot agent mode: commands and URLs that run without asking
+  "chat.tools.terminal.autoApprove": {
+    "git status": true,
+    "npm run test": true,
+    "rm": false
+  },
+  "chat.tools.urls.autoApprove": {
+    "https://learn.microsoft.com": true
+  },
+  "editor.formatOnSave": true
+}

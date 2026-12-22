@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": ["Bash(npm run test:*)", "Read(./src/**)"],
+    "ask": ["Bash(git push:*)"],
+    "deny": ["Read(./.env)", "Bash(curl:*)"],
+    "defaultMode": "default"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": "python tools/guard.py"}]}
+    ]
+  },
+  "env": {"API_BASE": "https://api.example.com"},
+  "enabledMcpjsonServers": ["docs"]
+}

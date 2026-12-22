@@ -1,0 +1,13 @@
+{
+  "schema_version": "v2.2",
+  "name_for_human": "Orders",
+  "functions": [{ "name": "getOrder", "description": "Look up an order by its id." }],
+  "runtimes": [
+    {
+      "type": "OpenApi",
+      "auth": { "type": "OAuthPluginVault", "reference_id": "${{OAUTH_REFERENCE_ID}}" },
+      "spec": { "url": "openapi.yaml" },
+      "run_for_functions": ["getOrder"]
+    }
+  ]
+}

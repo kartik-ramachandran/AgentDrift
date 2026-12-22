@@ -1,0 +1,371 @@
+"""`agentdrift serve`: a local dashboard to review drift and decide on it, one deliberate action at a time.
+
+Security model (the page can write your approved baseline, so it is treated as sensitive):
+  - binds to 127.0.0.1 only;
+  - every /api call needs a per-process random token that only the served page knows;
+  - Host and Origin headers must be this server (blocks DNS rebinding and cross-site requests);
+  - strict Content-Security-Policy with a per-process nonce; repository content is rendered as text;
+  - who decides comes from this machine (git identity / OS account), never from the request, and
+    each decision is signed with the approver's SSH key when one is available;
+  - the decision rules (note, "I reviewed", typed confirmation for critical changes, and "decide on
+    exactly what I saw") are enforced here, not only in the browser.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import secrets
+import sys
+import threading
+import webbrowser
+from collections import defaultdict
+from datetime import datetime, timezone
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from importlib import resources
+from typing import Any
+
+from . import signing
+from .model import Severity
+from .service import StaleReview, Workspace
+
+MAX_BODY = 1_000_000
+CRITICAL_CONFIRMATION = "APPROVE"
+MIN_NOTE_LENGTH = 5
+
+ECOSYSTEMS = {
+    "claude_code": "Claude Code",
+    "managed_agents": "Claude Managed Agents",
+    "mcp": "MCP servers",
+    "copilot": "GitHub Copilot",
+    "m365": "Microsoft 365 Copilot",
+    "ollama": "Ollama",
+}
+
+
+def ecosystem(kind: str) -> str:
+    return ECOSYSTEMS.get(kind.split(".", 1)[0], "Other")
+
+
+class DenialFeed:
+    """Runtime denials read in the background: transcripts can be gigabytes, the page must not wait."""
+
+    def __init__(self, ws: Workspace, enabled: bool):
+        self.ws = ws
+        self.enabled = enabled
+        self.items: list[dict[str, Any]] = []
+        self.status = "off" if not enabled else "loading"
+        self.error = ""
+        self.loaded_at: str | None = None
+        self._lock = threading.Lock()
+        if enabled:
+            self.refresh()
+
+    def refresh(self) -> None:
+        if not self.enabled:
+            return
+        threading.Thread(target=self._load, daemon=True).start()
+
+    def _load(self) -> None:
+        from .agentlogs import collect_denials
+
+        try:
+            # A project dashboard shows that project's denials; a machine-wide one shows all.
+            items = collect_denials(None if self.ws.options.include_user else self.ws.root)
+            with self._lock:
+                self.items, self.status, self.error = items, "ready", ""
+                self.loaded_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        except Exception as exc:  # pragma: no cover - surfaced in the UI
+            with self._lock:
+                self.status, self.error = "error", str(exc)
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            return {"status": self.status, "error": self.error, "loaded_at": self.loaded_at, "items": list(self.items)}
+
+
+def build_state(ws: Workspace) -> dict[str, Any]:
+    ev = ws.evaluate()
+    current, approved = ev.result.surfaces, ev.baseline.surfaces
+    findings: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for finding in ev.findings:
+        findings[finding.surface_id].append(finding.to_dict())
+    worst = ev.worst_by_surface()
+
+    history: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for entry in ev.decisions:
+        for change in entry.get("changes") or []:
+            history[change.get("surface", "")].append(
+                {"at": entry.get("at"), "by": entry.get("by"), "note": entry.get("note"), "decision": entry.get("decision"),
+                 "action": change.get("action"), "signed": bool(entry.get("signature"))}
+            )
+
+    surfaces = []
+    for sid in sorted(set(current) | set(approved) | set(ev.result.unverified)):
+        cur, old = current.get(sid), approved.get(sid)
+        pending = bool(findings.get(sid)) and any(f["change"] != "unverified" for f in findings[sid])
+        if cur is None and sid in ev.result.unverified:
+            status = "unverified"
+        elif cur is None and sid in ev.skipped:
+            status = "approved"
+        elif sid in ev.rejections and pending:
+            status = "rejected"
+        elif pending and all(f["change"] == "unsigned_approval" for f in findings[sid]):
+            status = "unsigned"
+        elif cur is None:
+            status = "removed"
+        elif old is None:
+            status = "new"
+        elif pending:
+            status = "changed"
+        else:
+            status = "approved"
+        shown = cur or old
+        approval = ev.baseline.approvals.get(sid)
+        kind = shown.kind if shown else "mcp.live_tools"
+        surfaces.append(
+            {
+                "id": sid,
+                "label": shown.label if shown else sid,
+                "kind": kind,
+                "ecosystem": ecosystem(kind),
+                "source": shown.source if shown else "",
+                "status": status,
+                "approvable": pending,
+                "worst": str(worst[sid]) if sid in worst else None,
+                "fingerprint": cur.fingerprint() if cur else None,
+                "findings": findings.get(sid, []),
+                "fields": shown.fields if shown else {},
+                "unverified_reason": ev.result.unverified.get(sid),
+                "approval": vars(approval) if approval and old else None,
+                "verified": ev.verified.get(sid),
+                "rejection": ev.rejections.get(sid),
+                "history": list(reversed(history.get(sid, []))),
+            }
+        )
+    counts = {str(s): 0 for s in sorted(Severity, reverse=True)}
+    for finding in ev.findings:
+        counts[str(finding.severity)] += 1
+    key = ws.signing_key()
+    log = []
+    for entry in reversed(ev.decisions):
+        item = {k: v for k, v in entry.items() if k not in {"signature", "identity"}}
+        item["signed"] = bool(entry.get("signature"))
+        log.append(item)
+    return {
+        "root": str(ws.root),
+        "project": ws.root.name,
+        "state_dir": str(ws.state_dir),
+        "scanned_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "baseline_exists": ev.baseline_exists,
+        "include_user": ws.options.include_user,
+        "live_mcp": ws.options.live_mcp,
+        "fail_on": str(ws.config.fail_on),
+        "counts": counts,
+        "surfaces": surfaces,
+        "warnings": ev.result.warnings,
+        "identity": signing.display_name(ws.who()),
+        "account": ws.who().get("account"),
+        "signing": {
+            "key": str(key) if key else None,
+            "fingerprint": signing.key_fingerprint(key) if key else None,
+            "verifying": ws.verification_enabled(),
+        },
+        "log": log,
+        "rules": {"min_note": MIN_NOTE_LENGTH, "critical_confirmation": CRITICAL_CONFIRMATION},
+    }
+
+
+class DecisionRejected(Exception):
+    pass
+
+
+def _validate(body: dict[str, Any]) -> tuple[list[str], dict[str, Any], str]:
+    ids = body.get("surfaces")
+    expected = body.get("expected")
+    note = str(body.get("note") or "").strip()
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+        raise DecisionRejected("select at least one surface")
+    if not isinstance(expected, dict) or set(expected) != set(ids):
+        raise DecisionRejected("the request must carry the fingerprint you reviewed for every selected surface")
+    if len(note) < MIN_NOTE_LENGTH:
+        raise DecisionRejected(f"write a note of at least {MIN_NOTE_LENGTH} characters saying why")
+    return ids, expected, note
+
+
+def handle_approve(ws: Workspace, body: dict[str, Any]) -> dict[str, Any]:
+    ids, expected, note = _validate(body)
+    if body.get("reviewed") is not True:
+        raise DecisionRejected("confirm that you reviewed every selected change")
+    ev = ws.evaluate()
+    current = ev.result.surfaces
+    pending = {f.surface_id for f in ev.findings if f.change != "unverified"}
+    stale = sorted(
+        sid for sid in ids
+        if sid not in pending or (current[sid].fingerprint() if sid in current else None) != expected[sid]
+    )
+    if stale:
+        raise StaleReview(stale)  # checked first: what changed was never reviewed, whatever its severity
+    worst = ev.worst_by_surface()
+    if any(worst.get(sid, Severity.INFO) >= Severity.CRITICAL for sid in ids):
+        if str(body.get("confirmation", "")).strip() != CRITICAL_CONFIRMATION:
+            raise DecisionRejected(f"type {CRITICAL_CONFIRMATION} to approve critical changes")
+    changes, _ = ws.approve(note=note, expected=dict(expected))
+    return {"approved": [{"id": c.surface_id, "action": c.action} for c in changes if c.action != "unchanged"],
+            "by": signing.display_name(ws.who()), "signed": ws.signing_key() is not None}
+
+
+def handle_reject(ws: Workspace, body: dict[str, Any]) -> dict[str, Any]:
+    ids, expected, note = _validate(body)
+    try:
+        changes = ws.reject(note, dict(expected))
+    except ValueError as exc:
+        raise DecisionRejected(str(exc)) from exc
+    return {"rejected": [c["surface"] for c in changes], "by": signing.display_name(ws.who()), "signed": ws.signing_key() is not None}
+
+
+def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], denials: DenialFeed):
+    web = resources.files("agentdrift").joinpath("web")
+    # Inlined as a data: URI (the CSP allows only data: images). Prefer the 128 px copy: the 1.3 MB
+    # original would be embedded twice (sidebar + tab icon) on every page load.
+    logo_file = next((web.joinpath(n) for n in ("logo-128.png", "agentdrift-logo.png") if web.joinpath(n).is_file()), None)
+    logo = base64.b64encode(logo_file.read_bytes()).decode("ascii") if logo_file else ""
+
+    def page() -> str:
+        # Read on every request: the file is small, and edits show up without restarting the server.
+        text = resources.files("agentdrift").joinpath("web/index.html").read_text(encoding="utf-8")
+        return text.replace("__TOKEN__", token).replace("__NONCE__", nonce).replace("__LOGO__", f"data:image/png;base64,{logo}")
+
+    csp = (
+        f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'; "
+        "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    )
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "agentdrift"
+        sys_version = ""
+
+        def log_message(self, fmt: str, *args: Any) -> None:  # quiet; errors still go to stderr
+            if len(args) > 1 and str(args[1]).startswith(("4", "5")):
+                sys.stderr.write(f"agentdrift serve: {self.command} {self.path} -> {args[1]}\n")
+
+        def _allowed_origins(self) -> set[str]:
+            port = port_ref[0]
+            return {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+        def _host_ok(self) -> bool:
+            return self.headers.get("Host", "") in self._allowed_origins()
+
+        def _origin_ok(self) -> bool:
+            origin = self.headers.get("Origin")
+            if origin is None:
+                return self.command == "GET"
+            return origin.removeprefix("http://") in self._allowed_origins()
+
+        def _token_ok(self) -> bool:
+            return secrets.compare_digest(self.headers.get("X-Agentdrift-Token", ""), token)
+
+        def _send(self, status: int, body: bytes, content_type: str) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Security-Policy", csp)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, status: int, payload: Any) -> None:
+            self._send(status, json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8"), "application/json; charset=utf-8")
+
+        def _reject(self, status: int, message: str) -> None:
+            self._json(status, {"error": message})
+
+        def do_GET(self) -> None:  # noqa: N802
+            if not self._host_ok():
+                return self._reject(HTTPStatus.FORBIDDEN, "unexpected Host header")
+            if self.path in {"/", "/index.html"}:
+                return self._send(HTTPStatus.OK, page().encode("utf-8"), "text/html; charset=utf-8")
+            if not self.path.startswith("/api/"):
+                return self._reject(HTTPStatus.NOT_FOUND, "not found")
+            if not self._token_ok():
+                return self._reject(HTTPStatus.FORBIDDEN, "missing or wrong token")
+            if self.path == "/api/state":
+                try:
+                    return self._json(HTTPStatus.OK, build_state(ws))
+                except Exception as exc:  # surface scan errors in the UI instead of a dead page
+                    return self._reject(HTTPStatus.INTERNAL_SERVER_ERROR, f"scan failed: {exc}")
+            if self.path.startswith("/api/denials"):
+                if self.path.endswith("?refresh=1") and denials.status != "loading":
+                    denials.status = "loading"
+                    denials.refresh()
+                return self._json(HTTPStatus.OK, denials.snapshot())
+            return self._reject(HTTPStatus.NOT_FOUND, "not found")
+
+        def do_POST(self) -> None:  # noqa: N802
+            if not (self._host_ok() and self._origin_ok()):
+                return self._reject(HTTPStatus.FORBIDDEN, "cross-origin request refused")
+            if not self._token_ok():
+                return self._reject(HTTPStatus.FORBIDDEN, "missing or wrong token")
+            handlers = {"/api/approve": handle_approve, "/api/reject": handle_reject}
+            if self.path not in handlers:
+                return self._reject(HTTPStatus.NOT_FOUND, "not found")
+            if not self.headers.get("Content-Type", "").startswith("application/json"):
+                return self._reject(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "expected application/json")
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > MAX_BODY:
+                return self._reject(HTTPStatus.BAD_REQUEST, "bad request size")
+            try:
+                body = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError:
+                return self._reject(HTTPStatus.BAD_REQUEST, "invalid JSON")
+            if not isinstance(body, dict):
+                return self._reject(HTTPStatus.BAD_REQUEST, "invalid request")
+            try:
+                result = handlers[self.path](ws, body)
+            except DecisionRejected as exc:
+                return self._reject(HTTPStatus.UNPROCESSABLE_ENTITY, str(exc))
+            except StaleReview as exc:
+                return self._json(
+                    HTTPStatus.CONFLICT,
+                    {"error": "These changed after you reviewed them. Review them again.", "stale": exc.surface_ids},
+                )
+            return self._json(HTTPStatus.OK, result)
+
+    return Handler
+
+
+def create_server(ws: Workspace, port: int = 8765, agent_logs: bool = False) -> tuple[HTTPServer, str, str]:
+    token = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(16)
+    port_ref = [port]
+    denials = DenialFeed(ws, agent_logs)
+    httpd = HTTPServer(("127.0.0.1", port), make_handler(ws, token, nonce, port_ref, denials))
+    port_ref[0] = httpd.server_address[1]
+    return httpd, f"http://127.0.0.1:{port_ref[0]}/", token
+
+
+def serve(ws: Workspace, port: int = 8765, open_browser: bool = True, agent_logs: bool = False) -> int:
+    try:
+        httpd, url, _ = create_server(ws, port, agent_logs)
+    except OSError as exc:
+        print(f"agentdrift serve: cannot listen on 127.0.0.1:{port} ({exc}). Try --port 0.", file=sys.stderr)
+        return 2
+    key = ws.signing_key()
+    print(f"agentdrift dashboard for {ws.root}")
+    print(f"  {url}   (local only; Ctrl+C to stop)")
+    print(f"  deciding as {signing.display_name(ws.who())}; " + (f"signing with {key}" if key else "NOT signing (no SSH key found)"))
+    if agent_logs:
+        print("  runtime denials: reading Claude Code / Copilot session logs in the background")
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+    return 0

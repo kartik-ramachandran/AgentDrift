@@ -1,0 +1,6 @@
+config:
+  type: cloud
+  networking:
+    type: limited
+    allow_mcp_servers: true
+    allowed_hosts: [api.linear.app]

@@ -1,0 +1,40 @@
+# Copy to .github/workflows/agent-drift.yml in the repository you want to protect.
+name: agent drift
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  agentdrift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # --baseline-ref needs the base branch
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Replace with wherever you host agentdrift (a git URL, a wheel, or a vendored copy).
+      - run: pip install "agentdrift @ git+https://github.com/YOUR-ORG/agentdrift"
+
+      # 1. Blocking: every agent surface must match an approved baseline entry.
+      #    Annotations land on the changed files; a Markdown report goes to the job summary.
+      - name: Agent config matches the approved baseline
+        run: agentdrift check --format github
+
+      # 2. Informational: what this PR asks reviewers to approve, compared with the base branch.
+      #    Pair with CODEOWNERS on .agentdrift/ so only designated approvers can merge it.
+      - name: Changes since the base branch's approval
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: |
+          agentdrift check --baseline-ref "$BASE_REF" --format markdown --fail-on critical --output drift.md || true
+          cat drift.md >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,1420 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="agentdrift-token" content="__TOKEN__">
+<title>Agent change control</title>
+<link rel="icon" type="image/png" href="__LOGO__">
+<style nonce="__NONCE__">
+/* =============================================================================================
+   Design tokens. Light is the default (white surface); dark is opt-in via the theme switch.
+   ============================================================================================= */
+:root {
+  color-scheme: light;
+  --bg: #ffffff; --bg-soft: #f7f8fb; --panel: #ffffff; --panel-2: #f2f4f8; --panel-3: #e9ecf2;
+  --line: #e7e9ef; --line-strong: #d6dae3;
+  --text: #0f1117; --muted: #5b6372; --faint: #8b93a1;
+  --accent: #4f46e5; --accent-2: #7c3aed; --accent-soft: #eef0ff; --accent-line: #c7cbff; --focus: rgba(79,70,229,.35);
+  --crit: #dc3c3d; --crit-ink: #b42324; --crit-bg: #fdeded;
+  --high: #f18a59; --high-ink: #a8481b; --high-bg: #fff2ea;
+  --med: #fbb315; --med-ink: #8a6100; --med-bg: #fff7dc;
+  --low: #257de0; --low-ink: #1d5fae; --low-bg: #eaf2fd;
+  --info: #9aa1ab; --info-ink: #5b6372; --info-bg: #f1f2f5;
+  --good: #0aac23; --good-ink: #0a7a1d; --good-bg: #e8f8ec;
+  --series-1: #257de0; --series-2: #f47230;
+  --add-bg: #e8f8ec; --add-ink: #0a6b1a; --del-bg: #fdeded; --del-ink: #a51d1e;
+  --glass: rgba(255,255,255,.78);
+  --shadow-xs: 0 1px 2px rgba(16,24,40,.05);
+  --shadow: 0 1px 2px rgba(16,24,40,.04), 0 6px 20px rgba(16,24,40,.06);
+  --shadow-lg: 0 24px 64px rgba(16,24,40,.18), 0 2px 6px rgba(16,24,40,.06);
+  --radius: 16px;
+  --ease: cubic-bezier(.2,.8,.2,1);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c0e13; --bg-soft: #11141a; --panel: #151922; --panel-2: #1b2029; --panel-3: #232935;
+  --line: #242a35; --line-strong: #323946;
+  --text: #edf0f5; --muted: #a3abb8; --faint: #7a828f;
+  --accent: #8b85ff; --accent-2: #b08cff; --accent-soft: #23224a; --accent-line: #3f3b8a; --focus: rgba(139,133,255,.45);
+  --crit: #eb6263; --crit-ink: #ff9d9e; --crit-bg: #3a1619;
+  --high: #f18a59; --high-ink: #ffb68f; --high-bg: #392216;
+  --med: #fbb315; --med-ink: #f6cf6b; --med-bg: #33290e;
+  --low: #338ced; --low-ink: #8cc2ff; --low-bg: #132842;
+  --info: #7a828f; --info-ink: #a3abb8; --info-bg: #222833;
+  --good: #0aac23; --good-ink: #72de88; --good-bg: #10291a;
+  --series-1: #338ced; --series-2: #e76624;
+  --add-bg: #10291a; --add-ink: #8ce69e; --del-bg: #33141a; --del-ink: #ffa6ae;
+  --glass: rgba(12,14,19,.72);
+  --shadow-xs: none; --shadow: 0 1px 0 rgba(255,255,255,.02); --shadow-lg: 0 24px 64px rgba(0,0,0,.6);
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.55 "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, -apple-system, Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .display { font-family: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif; }
+code, pre, .mono, kbd { font-family: "Cascadia Code", "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+:focus { outline: none; }
+:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus) !important; border-radius: 10px; }
+.hidden { display: none !important; }
+svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 15px; height: 15px; } svg.i.xs { width: 13px; height: 13px; }
+.muted { color: var(--muted); } .faint { color: var(--faint); }
+
+/* =============================================================================================
+   Shell: sidebar + glass top bar
+   ============================================================================================= */
+.app { display: grid; grid-template-columns: 268px minmax(0, 1fr); min-height: 100vh; }
+aside.side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 16px; padding: 18px 14px; border-right: 1px solid var(--line); background: var(--bg-soft); }
+.brand { display: flex; gap: 12px; align-items: center; padding: 2px 6px; }
+.logo { width: 44px; height: 44px; flex: none; display: block; object-fit: contain; }
+.brand b { display: block; font-size: 15.5px; letter-spacing: .1px; }
+.brand span { color: var(--muted); font-size: 12px; }
+.workspace { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; box-shadow: var(--shadow-xs); }
+.eyebrow { font-size: 10.5px; text-transform: uppercase; letter-spacing: .8px; color: var(--faint); font-weight: 600; }
+.workspace .v { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace .s { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav.menu { display: flex; flex-direction: column; gap: 2px; }
+nav.menu a { position: relative; display: flex; align-items: center; gap: 11px; padding: 9px 11px; border-radius: 11px; color: var(--muted); text-decoration: none; font-weight: 550; transition: background .15s var(--ease), color .15s var(--ease); }
+nav.menu a:hover { background: var(--panel-2); color: var(--text); }
+nav.menu a[aria-current="page"] { background: var(--panel); color: var(--text); box-shadow: var(--shadow-xs), inset 0 0 0 1px var(--line); }
+nav.menu a[aria-current="page"]::before { content: ""; position: absolute; left: -14px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: linear-gradient(var(--accent), var(--accent-2)); }
+nav.menu a[aria-current="page"] svg { color: var(--accent); }
+nav.menu .count { margin-left: auto; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--panel-2); border-radius: 999px; padding: 0 8px; line-height: 20px; }
+nav.menu .count.hot { background: var(--crit-bg); color: var(--crit-ink); }
+nav.menu kbd { margin-left: 6px; opacity: 0; transition: opacity .15s; }
+nav.menu a:hover kbd { opacity: 1; }
+.side-foot { margin-top: auto; }
+.me { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px; box-shadow: var(--shadow-xs); }
+.me .who { min-width: 0; }
+.me .name { font-weight: 650; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me .mail { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me .sig { display: inline-flex; gap: 5px; align-items: center; font-size: 11.5px; font-weight: 600; color: var(--good-ink); margin-top: 2px; }
+.me .sig.off { color: var(--high-ink); }
+
+.main { min-width: 0; display: flex; flex-direction: column; }
+.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px 32px; background: var(--glass); backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px); border-bottom: 1px solid var(--line); }
+.crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-weight: 550; }
+.crumbs b { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumbs a { color: var(--muted); text-decoration: none; white-space: nowrap; flex: none; } .crumbs a:hover { color: var(--text); }
+.crumbs svg { flex: none; }
+.cmdk { margin-left: auto; display: flex; align-items: center; gap: 10px; width: min(380px, 40vw); padding: 7px 8px 7px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--faint); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+.cmdk:hover { border-color: var(--accent-line); background: var(--panel); box-shadow: var(--shadow-xs); color: var(--muted); }
+.cmdk span { flex: 1; text-align: left; }
+.scanned { color: var(--faint); font-size: 12px; white-space: nowrap; }
+main.page { padding: 26px 32px 72px; max-width: 1380px; width: 100%; }
+
+/* =============================================================================================
+   Controls
+   ============================================================================================= */
+.btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line-strong); background: var(--panel); border-radius: 11px; padding: 8px 14px; cursor: pointer; font-weight: 600; white-space: nowrap; box-shadow: var(--shadow-xs);
+  transition: background .15s var(--ease), border-color .15s var(--ease), transform .08s var(--ease), box-shadow .15s var(--ease), filter .15s; }
+.btn:hover:not(:disabled) { background: var(--panel-2); border-color: var(--accent-line); }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.btn.sm { padding: 5px 11px; font-size: 12.5px; border-radius: 9px; }
+.btn.primary { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 6px 18px -4px rgba(79,70,229,.55), inset 0 1px 0 rgba(255,255,255,.18); }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: transparent; }
+.btn.approve { color: #fff; border-color: transparent; background: linear-gradient(135deg, #10b981, #0aac23); box-shadow: 0 6px 18px -6px rgba(10,172,35,.6), inset 0 1px 0 rgba(255,255,255,.2); }
+.btn.approve:hover:not(:disabled) { filter: brightness(1.06); background: linear-gradient(135deg, #10b981, #0aac23); border-color: transparent; }
+.btn.reject { color: var(--crit-ink); background: var(--crit-bg); border-color: transparent; box-shadow: none; }
+.btn.reject:hover:not(:disabled) { background: var(--crit-bg); border-color: color-mix(in srgb, var(--crit) 45%, transparent); }
+.btn.tonal { background: var(--accent-soft); color: var(--accent); border-color: transparent; box-shadow: none; }
+.btn.tonal:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent-line); }
+.btn .arrow { transition: transform .18s var(--ease); }
+.btn:hover .arrow { transform: translateX(3px); }
+.icon-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; transition: background .15s, color .15s, border-color .15s, transform .08s; }
+.icon-btn:hover { color: var(--text); border-color: var(--accent-line); background: var(--panel-2); }
+.icon-btn:active { transform: scale(.94); }
+.icon-btn.sm { width: 30px; height: 30px; border-radius: 9px; }
+
+/* hold-to-confirm (critical approvals) */
+.hold { overflow: hidden; isolation: isolate; min-width: 210px; }
+.hold .fill { position: absolute; inset: 0; z-index: -1; transform-origin: left center; transform: scaleX(var(--p, 0)); background: rgba(255,255,255,.32); }
+.hold.done .fill { transform: scaleX(1); }
+
+/* segmented control with a sliding thumb */
+.seg { position: relative; display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+.seg .thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: 0; border-radius: 9px; background: var(--panel); box-shadow: 0 1px 2px rgba(16,24,40,.08), 0 0 0 1px var(--line); transition: left .25s var(--ease), width .25s var(--ease); z-index: 0; }
+.seg button { position: relative; z-index: 1; border: 0; background: none; padding: 5px 12px; border-radius: 9px; cursor: pointer; color: var(--muted); font-weight: 600; font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; transition: color .15s; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { color: var(--text); }
+.seg .n { font-size: 11px; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
+.seg.lg button { padding: 7px 14px; font-size: 13px; }
+
+/* filter chips */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fchip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-weight: 550; font-size: 12.5px; color: var(--muted); transition: all .15s var(--ease); }
+.fchip.text { padding-left: 11px; }
+.fchip:hover { border-color: var(--accent-line); color: var(--text); }
+.fchip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.fchip .n { font-variant-numeric: tabular-nums; font-size: 11px; background: var(--panel-2); color: var(--muted); border-radius: 999px; padding: 0 6px; }
+.fchip[aria-pressed="true"] .n { background: var(--panel); color: var(--accent); }
+.fchip .eco { height: 20px; min-width: 26px; font-size: 9.5px; border-radius: 999px; }
+
+/* switch */
+.switch { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch .track { position: relative; width: 40px; height: 24px; flex: none; border-radius: 999px; background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background .2s var(--ease), box-shadow .2s var(--ease); }
+.switch .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(16,24,40,.3); transition: transform .22s var(--ease); }
+.switch input:checked + .track { background: linear-gradient(135deg, #10b981, #0aac23); box-shadow: none; }
+.switch input:checked + .track::after { transform: translateX(16px); }
+.switch input:focus-visible + .track { box-shadow: 0 0 0 3px var(--focus); }
+.switch.accent input:checked + .track { background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+
+/* inputs */
+.input { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 0 10px 0 12px; min-width: 0; transition: border-color .15s, box-shadow .15s; }
+.input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--focus); }
+.input svg { color: var(--faint); }
+.input input { flex: 1; min-width: 0; border: 0; background: none; padding: 9px 0; }
+.input .clear { border: 0; background: var(--panel-2); color: var(--muted); width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; cursor: pointer; }
+.textarea { width: 100%; min-height: 84px; resize: vertical; border: 1px solid var(--line); background: var(--bg-soft); border-radius: 12px; padding: 11px 13px; transition: border-color .15s, box-shadow .15s, background .15s; }
+.textarea:focus { border-color: var(--accent); background: var(--panel); box-shadow: 0 0 0 4px var(--focus); }
+.counter { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.counter.ok { color: var(--good-ink); }
+kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 7px; font-size: 11.5px; font-weight: 600; color: var(--muted);
+  background: linear-gradient(var(--panel), var(--panel-2)); border: 1px solid var(--line-strong); box-shadow: 0 2px 0 var(--line-strong), inset 0 1px 0 rgba(255,255,255,.6); }
+
+/* =============================================================================================
+   Badges
+   ============================================================================================= */
+.chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 1px 9px 1px 7px; font-size: 12px; font-weight: 600; white-space: nowrap; line-height: 20px; }
+.chip svg { width: 13px; height: 13px; }
+.chip.critical { color: var(--crit-ink); background: var(--crit-bg); }
+.chip.high { color: var(--high-ink); background: var(--high-bg); }
+.chip.medium { color: var(--med-ink); background: var(--med-bg); }
+.chip.low { color: var(--low-ink); background: var(--low-bg); }
+.chip.info, .chip.neutral { color: var(--info-ink); background: var(--info-bg); }
+.chip.good { color: var(--good-ink); background: var(--good-bg); }
+.chip.bad { color: var(--crit-ink); background: var(--crit-bg); }
+.chip.accent { color: var(--accent); background: var(--accent-soft); }
+.chip.plain { padding: 1px 9px; }
+.eco { display: inline-grid; place-items: center; min-width: 30px; height: 22px; padding: 0 6px; border-radius: 7px; font-size: 10.5px; font-weight: 700; letter-spacing: .3px; color: #fff; flex: none; }
+.avatar { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 12px; flex: none; letter-spacing: .2px; box-shadow: 0 0 0 2px var(--panel); }
+.avatar.lg { width: 38px; height: 38px; font-size: 14px; }
+.avatar.sm { width: 22px; height: 22px; font-size: 10px; }
+
+/* =============================================================================================
+   Surfaces
+   ============================================================================================= */
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.card-h { padding: 16px 18px 0; font-size: 14.5px; font-weight: 650; display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.card-h .sub { color: var(--muted); font-weight: 400; font-size: 13px; }
+.card-h .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.card-b { padding: 14px 18px 18px; }
+.grid { display: grid; gap: 16px; }
+.grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid.kpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.stack > * + * { margin-top: 16px; }
+.page-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
+.page-head h1 { margin: 0; font-size: 28px; letter-spacing: -.5px; }
+.page-head p { margin: 4px 0 0; color: var(--muted); }
+.page-head .grow { flex: 1; min-width: 240px; }
+
+/* interactive card / row: it must look clickable */
+.action { cursor: pointer; text-align: left; font: inherit; color: inherit; width: 100%;
+  transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s var(--ease), background .18s var(--ease); }
+.action:hover { transform: translateY(-2px); border-color: var(--accent-line); box-shadow: var(--shadow), 0 12px 28px -12px rgba(79,70,229,.35); }
+.action:active { transform: translateY(0) scale(.99); }
+.action .go { color: var(--faint); transition: transform .18s var(--ease), color .18s; }
+.action:hover .go { color: var(--accent); transform: translateX(3px); }
+.kpi { padding: 16px 18px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); }
+.kpi .top { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 550; }
+.kpi .top .go { margin-left: auto; }
+.kpi .ico { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: var(--panel-2); color: var(--muted); }
+.kpi .v { font-size: 32px; font-weight: 750; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1.15; margin-top: 6px; }
+.kpi .d { color: var(--faint); font-size: 12.5px; }
+.kpi.crit .ico { background: var(--crit-bg); color: var(--crit-ink); } .kpi.good .ico { background: var(--good-bg); color: var(--good-ink); }
+.kpi.accent .ico { background: var(--accent-soft); color: var(--accent); }
+
+.hero { position: relative; overflow: hidden; border-radius: 22px; padding: 28px 30px; display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; border: 1px solid var(--line); background: var(--panel); box-shadow: var(--shadow); isolation: isolate; }
+.hero::before { content: ""; position: absolute; inset: -40% -10% auto auto; width: 520px; height: 520px; border-radius: 50%; z-index: -1; filter: blur(60px); opacity: .55; background: radial-gradient(circle, var(--accent-soft), transparent 65%); }
+.hero.fail::before { background: radial-gradient(circle, var(--crit-bg), transparent 65%); opacity: .9; }
+.hero.pass::before { background: radial-gradient(circle, var(--good-bg), transparent 65%); opacity: .9; }
+.hero .kicker { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; font-size: 12.5px; padding: 4px 10px 4px 8px; border-radius: 999px; }
+.hero.fail .kicker { color: var(--crit-ink); background: var(--crit-bg); } .hero.pass .kicker { color: var(--good-ink); background: var(--good-bg); }
+.hero h2 { margin: 12px 0 6px; font-size: 26px; letter-spacing: -.5px; }
+.hero p { margin: 0 0 18px; color: var(--muted); max-width: 640px; }
+.hero .ctas { display: flex; gap: 10px; flex-wrap: wrap; }
+.hero .figure { text-align: right; }
+.hero .big { font-size: 72px; font-weight: 800; letter-spacing: -3px; line-height: 1; font-variant-numeric: tabular-nums; background: linear-gradient(135deg, var(--text), var(--muted)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero .figure .l { color: var(--muted); font-weight: 550; }
+
+/* lists */
+.list { display: flex; flex-direction: column; gap: 6px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+.row.action:hover { transform: translateX(2px); }
+.row .t { flex: 1; min-width: 0; }
+.row .t b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .t span { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .cta { font-size: 12px; font-weight: 650; color: var(--accent); display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.row[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent-line); box-shadow: inset 3px 0 0 var(--accent); }
+.group-h { display: flex; align-items: center; gap: 8px; margin: 14px 4px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .7px; color: var(--faint); font-weight: 650; }
+.group-h:first-child { margin-top: 2px; }
+.link { color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-underline-offset: 3px; text-decoration-thickness: 1.5px; transition: text-decoration-color .15s; }
+.link:hover { text-decoration-color: var(--accent); }
+
+/* review */
+.review { display: grid; grid-template-columns: minmax(320px, 390px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.queue { position: sticky; top: 76px; max-height: calc(100vh - 96px); display: flex; flex-direction: column; overflow: hidden; }
+.queue-tools { padding: 14px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); }
+.queue .scroll { overflow: auto; padding: 10px 12px 14px; }
+.queue-tools .input { flex: 0 0 auto !important; }
+.queue .row { border-color: transparent; }
+.queue .row.action:hover { border-color: var(--line); transform: none; box-shadow: none; background: var(--bg-soft); }
+.detail { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.detail-head { padding: 22px 22px 16px; display: flex; gap: 14px; align-items: flex-start; }
+.detail-head .eco { height: 40px; min-width: 46px; font-size: 12.5px; border-radius: 12px; }
+.detail-head h2 { margin: 0; font-size: 21px; letter-spacing: -.3px; word-break: break-word; }
+.detail-head .path { color: var(--muted); display: flex; gap: 6px; align-items: center; margin-top: 3px; word-break: break-all; }
+.detail-head .chips { margin-top: 12px; }
+.detail-tabs { padding: 0 22px 4px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.finding { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.finding:last-child { border-bottom: 0; }
+.msg { word-break: break-word; }
+.msg code, .finding code { background: var(--panel-2); padding: 1px 6px; border-radius: 6px; word-break: break-all; }
+.diff-wrap { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.diff-bar { display: flex; justify-content: space-between; align-items: center; padding: 7px 12px; background: var(--panel-2); font-size: 12px; color: var(--muted); }
+pre.diff { margin: 0; overflow: auto; max-height: 520px; padding: 6px 0; }
+pre.diff span { display: block; padding: 0 14px; white-space: pre-wrap; word-break: break-word; }
+pre.diff .add { background: var(--add-bg); color: var(--add-ink); } pre.diff .del { background: var(--del-bg); color: var(--del-ink); }
+pre.diff .hunk { color: var(--low-ink); }
+.split { display: grid; grid-template-columns: 1fr 1fr; max-height: 520px; overflow: auto; }
+.split > div { min-width: 0; } .split > div + div { border-left: 1px solid var(--line); }
+.split .side-h { position: sticky; top: 0; background: var(--panel-2); padding: 5px 14px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; font-weight: 650; }
+.split span { display: block; padding: 0 14px; white-space: pre-wrap; word-break: break-word; min-height: 1.55em; font-family: "Cascadia Code", ui-monospace, Consolas, monospace; font-size: 12.5px; }
+.split .add { background: var(--add-bg); color: var(--add-ink); } .split .del { background: var(--del-bg); color: var(--del-ink); }
+.split .gap { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--panel-2) 6px 7px); }
+table.fields { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.fields th, table.fields td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+table.fields th { width: 34%; font-weight: 500; color: var(--muted); word-break: break-all; }
+table.fields td { word-break: break-word; }
+table.fields ul { margin: 0; padding-left: 18px; }
+table.fields pre { margin: 0; white-space: pre-wrap; background: var(--panel-2); padding: 9px 11px; border-radius: 9px; }
+table.fields code { background: var(--panel-2); padding: 1px 6px; border-radius: 6px; }
+
+/* decision: lives in the page flow under the changes, never floats in */
+.decide { position: relative; border-radius: 20px; padding: 1px; background: linear-gradient(135deg, var(--accent-line), var(--line) 40%, var(--line) 60%, var(--accent-line)); box-shadow: var(--shadow); }
+.decide-in { border-radius: 19px; background: var(--panel); }
+.decide-h { display: flex; align-items: center; gap: 12px; padding: 18px 22px 14px; }
+.decide-h .ico { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.decide-h h3 { margin: 0; font-size: 16px; }
+.decide-h .sub { color: var(--muted); font-size: 12.5px; }
+.decide-b { padding: 4px 22px 22px; display: grid; gap: 16px; }
+.identity { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--bg-soft); border: 1px solid var(--line); }
+.identity .who { min-width: 0; flex: 1; }
+.identity .name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.identity .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.field-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.field-h label { font-weight: 650; font-size: 13px; }
+.confirm-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); }
+.danger { display: flex; gap: 12px; align-items: flex-start; border-radius: 14px; padding: 12px 14px; background: var(--crit-bg); color: var(--crit-ink); }
+.decide .actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; padding-top: 4px; border-top: 1px dashed var(--line); }
+.decide .hint { color: var(--muted); font-size: 12.5px; flex: 1 1 100%; display: inline-flex; gap: 6px; align-items: center; padding-top: 10px; }
+.decide .actions .btn { margin-top: 10px; }
+.result { display: flex; gap: 14px; align-items: flex-start; border-radius: 20px; padding: 18px 20px; border: 1px solid var(--line); box-shadow: var(--shadow); animation: pop .35s var(--ease); }
+.result.ok { background: linear-gradient(135deg, var(--good-bg), var(--panel) 70%); border-color: color-mix(in srgb, var(--good) 30%, var(--line)); }
+.result.no { background: linear-gradient(135deg, var(--crit-bg), var(--panel) 70%); border-color: color-mix(in srgb, var(--crit) 30%, var(--line)); }
+@keyframes pop { from { transform: scale(.98); opacity: .4; } to { transform: none; opacity: 1; } }
+.error { color: var(--crit-ink); font-weight: 600; }
+.notice { display: flex; gap: 12px; align-items: flex-start; border-radius: 14px; padding: 12px 14px; border: 1px solid var(--line); background: var(--bg-soft); }
+.notice.warn { background: var(--high-bg); border-color: transparent; color: var(--high-ink); }
+.notice.bad { background: var(--crit-bg); border-color: transparent; color: var(--crit-ink); }
+.notice.good { background: var(--good-bg); border-color: transparent; color: var(--good-ink); }
+.notice .x { margin-left: auto; }
+
+/* timeline */
+.day { position: sticky; top: 64px; z-index: 2; margin: 18px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .7px; color: var(--faint); font-weight: 650; background: var(--panel); padding: 4px 0; }
+.event { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; padding: 12px 0; }
+.event::before { content: ""; position: absolute; left: 16px; top: 46px; bottom: -6px; width: 2px; background: var(--line); border-radius: 2px; }
+.event:last-child::before { display: none; }
+.dot { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0 0 4px var(--panel); }
+.dot.good { background: var(--good-bg); color: var(--good-ink); } .dot.bad { background: var(--crit-bg); color: var(--crit-ink); } .dot.neutral { background: var(--panel-2); color: var(--muted); }
+.event .line1 { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.event .when { color: var(--faint); font-size: 12.5px; }
+.quote { margin: 8px 0; padding: 9px 13px; border-left: 3px solid var(--accent-line); background: var(--bg-soft); border-radius: 0 10px 10px 0; white-space: pre-wrap; word-break: break-word; }
+.event ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.event li { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.preview { display: block; margin-top: 6px; background: var(--panel-2); border-radius: 9px; padding: 7px 11px; word-break: break-all; white-space: pre-wrap; }
+
+/* tables */
+table.data { width: 100%; border-collapse: separate; border-spacing: 0; }
+table.data th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--faint); font-weight: 650; padding: 12px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+table.data td { padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.data tr.click { cursor: pointer; }
+table.data tr.click td { transition: background .12s; }
+table.data tr.click:hover td { background: var(--bg-soft); }
+table.data tr.click:hover td:last-child .go { color: var(--accent); transform: translateX(3px); }
+table.data .go { color: var(--faint); transition: transform .18s var(--ease), color .18s; }
+table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.cell-t b { display: block; font-weight: 600; }
+.cell-t span { color: var(--muted); font-size: 12px; word-break: break-all; }
+
+/* charts */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.segbar { display: flex; gap: 2px; height: 32px; margin: 8px 0 14px; }
+.segbar > div { height: 100%; min-width: 3px; }
+.segbar > div:first-child { border-radius: 4px 0 0 4px; } .segbar > div:last-child { border-radius: 0 4px 4px 0; } .segbar > div:only-child { border-radius: 4px; }
+.meter { display: grid; grid-template-columns: 14px auto 1fr auto auto 16px; gap: 10px; align-items: center; padding: 7px 10px; margin: 0 -10px; border-radius: 10px; border: 1px solid transparent; background: none; width: calc(100% + 20px); text-align: left; }
+.meter.action:hover { transform: none; box-shadow: none; background: var(--bg-soft); border-color: var(--line); }
+.meter .val { font-weight: 650; font-variant-numeric: tabular-nums; }
+.meter .pct { color: var(--faint); font-variant-numeric: tabular-nums; width: 40px; text-align: right; font-size: 12.5px; }
+.bars { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.bar-row { display: grid; grid-template-columns: 214px minmax(0, 1fr) 36px 16px; gap: 12px; align-items: center; padding: 7px 10px; margin: 0 -10px; border-radius: 10px; border: 1px solid transparent; background: none; text-align: left; width: calc(100% + 20px); }
+.bar-row.action:hover { transform: none; box-shadow: none; background: var(--bg-soft); border-color: var(--line); }
+.bar-row .name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 550; }
+.bar-row .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { display: flex; gap: 2px; height: 14px; }
+.bar-track > div { height: 100%; min-width: 3px; }
+.bar-track > div:last-child { border-radius: 0 4px 4px 0; }
+.bar-row .tip { font-variant-numeric: tabular-nums; font-weight: 650; }
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+svg.chart text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+svg.chart .grid-line { stroke: var(--line); stroke-width: 1; }
+#tooltip { position: fixed; z-index: 60; pointer-events: none; background: var(--text); color: var(--bg); padding: 9px 11px; border-radius: 10px; font-size: 12.5px; box-shadow: var(--shadow-lg); max-width: 280px; }
+#tooltip .tt-h { font-weight: 650; margin-bottom: 3px; }
+#tooltip .tt-r { display: flex; gap: 8px; align-items: center; }
+.empty { text-align: center; color: var(--muted); padding: 52px 20px; }
+.empty .big-i { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; margin: 0 auto 14px; background: var(--good-bg); color: var(--good-ink); }
+.empty h3 { margin: 0 0 4px; color: var(--text); font-size: 16px; }
+.skeleton { background: linear-gradient(90deg, var(--panel-2), var(--bg-soft), var(--panel-2)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; border-radius: 14px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.fade-in { animation: fade .25s var(--ease); }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* =============================================================================================
+   Overlays the person opens themselves: command palette (Ctrl K) and the keyboard sheet (?)
+   ============================================================================================= */
+dialog { border: 0; padding: 0; background: transparent; color: var(--text); max-width: none; max-height: none; overflow: visible; }
+dialog::backdrop { background: rgba(10,12,20,.42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+dialog[open] .sheet { animation: rise .22s var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+.sheet { width: min(640px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow-lg); overflow: hidden; }
+dialog.palette { margin-top: 12vh; }
+.pal-in { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+.pal-in svg { color: var(--accent); }
+.pal-in input { flex: 1; border: 0; background: none; font-size: 16px; padding: 4px 0; }
+.pal-list { max-height: min(56vh, 520px); overflow: auto; padding: 8px; }
+.pal-group { padding: 10px 10px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .7px; color: var(--faint); font-weight: 650; }
+.pal-item { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 12px; cursor: pointer; }
+.pal-item .t { flex: 1; min-width: 0; }
+.pal-item .t b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-item .t span { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-item .ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--panel-2); color: var(--muted); flex: none; }
+.pal-item[aria-selected="true"] { background: var(--accent-soft); }
+.pal-item[aria-selected="true"] .ic { background: var(--panel); color: var(--accent); }
+.pal-item .enter { opacity: 0; } .pal-item[aria-selected="true"] .enter { opacity: 1; }
+.pal-foot, .sheet-foot { display: flex; gap: 16px; align-items: center; padding: 11px 18px; border-top: 1px solid var(--line); background: var(--bg-soft); color: var(--muted); font-size: 12px; }
+.pal-foot span, .sheet-foot span { display: inline-flex; gap: 6px; align-items: center; }
+.keys-head { position: relative; padding: 26px 26px 18px; overflow: hidden; isolation: isolate; }
+.keys-head::before { content: ""; position: absolute; inset: -60% -20% auto auto; width: 420px; height: 420px; border-radius: 50%; z-index: -1; filter: blur(50px); background: radial-gradient(circle, var(--accent-soft), transparent 65%); }
+.keys-head .badge { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 10px 24px -8px rgba(79,70,229,.6); }
+.keys-head h2 { margin: 14px 0 4px; font-size: 21px; letter-spacing: -.3px; }
+.keys-head p { margin: 0; color: var(--muted); }
+.keys-head .close { position: absolute; top: 18px; right: 18px; }
+.keys-body { padding: 6px 26px 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 26px; }
+.keys-group { grid-column: 1 / -1; margin-top: 14px; font-size: 11px; text-transform: uppercase; letter-spacing: .7px; color: var(--faint); font-weight: 650; }
+.key-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin: 0 -10px; border-radius: 12px; transition: background .15s; }
+.key-row:hover { background: var(--bg-soft); }
+.key-row .ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--panel-2); color: var(--muted); flex: none; }
+.key-row .lbl { flex: 1; min-width: 0; }
+.key-row .keys { display: inline-flex; gap: 4px; align-items: center; color: var(--faint); font-size: 12px; }
+
+@media (max-width: 1100px) {
+  .app { grid-template-columns: 1fr; }
+  aside.side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 12px 16px; }
+  .workspace, .side-foot { display: none; }
+  nav.menu { flex-direction: row; flex-wrap: wrap; }
+  nav.menu a[aria-current="page"]::before { display: none; }
+  .review, .grid.two { grid-template-columns: 1fr; }
+  .queue { position: static; max-height: none; }
+  .topbar { padding: 10px 16px; } main.page { padding: 20px 16px 56px; }
+  .cmdk { width: auto; } .cmdk span, .cmdk kbd { display: none; }
+}
+@media (max-width: 640px) {
+  .hero { grid-template-columns: 1fr; } .hero .figure { text-align: left; }
+  .finding { grid-template-columns: 1fr; gap: 6px; }
+  .bar-row { grid-template-columns: 110px minmax(0, 1fr) 30px 14px; }
+  .split, .keys-body { grid-template-columns: 1fr; }
+  .scanned { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <img class="logo" src="__LOGO__" alt="" width="44" height="44">
+      <div><b>agentdrift</b><span>Agent change control</span></div>
+    </div>
+    <div class="workspace" id="workspace"><div class="eyebrow">Watching</div><div class="v">…</div></div>
+    <nav class="menu" id="menu" aria-label="Pages"></nav>
+    <div class="side-foot" id="me"></div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="crumbs" id="crumbs"></div>
+      <button class="cmdk" id="cmdk" type="button" aria-label="Search and jump (Ctrl K)"></button>
+      <span class="scanned" id="scanned"></span>
+      <button class="icon-btn" id="rescan" type="button" title="Scan again  (R)" aria-label="Scan again"></button>
+      <label class="switch accent" id="theme-switch" title="Dark mode"></label>
+      <button class="icon-btn" id="keys-btn" type="button" title="Keyboard shortcuts  (?)" aria-label="Keyboard shortcuts"></button>
+    </header>
+    <main class="page" id="page" tabindex="-1"></main>
+  </div>
+</div>
+<div id="tooltip" class="hidden" role="tooltip"></div>
+<dialog class="palette" id="palette" aria-label="Command palette"><div class="sheet">
+  <div class="pal-in" id="pal-in"></div>
+  <div class="pal-list" id="pal-list" role="listbox"></div>
+  <div class="pal-foot" id="pal-foot"></div>
+</div></dialog>
+<dialog id="keys" aria-label="Keyboard shortcuts"><div class="sheet" id="keys-sheet"></div></dialog>
+
+<script nonce="__NONCE__">
+"use strict";
+// =================================================================================================
+// agentdrift dashboard. Everything that comes from the repository (prompts, configs, paths, notes)
+// is inserted as text through h()/svg(), never as HTML.
+// =================================================================================================
+const TOKEN = document.querySelector('meta[name="agentdrift-token"]').content;
+const SEV = ["info", "low", "medium", "high", "critical"];
+const rank = (s) => (s ? SEV.indexOf(s) : -1);
+const ECO = {
+  "Claude Code": { tag: "CC", color: "#c4561f" },
+  "Claude Managed Agents": { tag: "MA", color: "#6a4ce2" },
+  "MCP servers": { tag: "MCP", color: "#00806a" },
+  "GitHub Copilot": { tag: "GH", color: "#1f66c1" },
+  "Microsoft 365 Copilot": { tag: "M365", color: "#b23a6f" },
+  "Ollama": { tag: "OL", color: "#00751a" },
+  "Other": { tag: "•", color: "#6b7280" },
+};
+const STATUS_LABEL = { new: "New", changed: "Changed", removed: "Removed", rejected: "Rejected", unsigned: "Signature missing", approved: "Approved", unverified: "Could not verify" };
+const PAGES = [
+  { id: "overview", label: "Overview", key: "1" }, { id: "review", label: "Review queue", key: "2" }, { id: "batch", label: "Batch review", key: "3" },
+  { id: "inventory", label: "Inventory", key: "4" }, { id: "history", label: "History", key: "5" },
+];
+const HOLD_MS = 1400;
+
+const ui = {
+  S: null, loading: false, error: "",
+  route: { page: "overview", id: null },
+  q: "", sevMin: "", eco: "", status: "", decision: "all", reviewer: "", detailTab: "changes", diffMode: "unified",
+  denials: null, denialQ: "", denialSource: "", denialReason: "",
+  drafts: {}, results: {}, batchExcluded: new Set(), batchSeenEnd: false, chartTables: new Set(), copied: "",
+};
+
+// ---------------------------------------------------------------- DOM helpers
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "text") el.textContent = v;
+    else if (k === "style") Object.assign(el.style, v);
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const NS = "http://www.w3.org/2000/svg";
+function svg(tag, attrs, ...kids) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v !== null && v !== undefined) el.setAttribute(k, String(v));
+  for (const kid of kids.flat()) if (kid) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const $ = (id) => document.getElementById(id);
+const ICONS = {
+  overview: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
+  review: ["M22 12h-6l-2 3h-4l-2-3H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"],
+  batch: ["m3 6 1.5 1.5L7 5", "m3 12 1.5 1.5L7 11", "m3 18 1.5 1.5L7 17", "M11 6h10", "M11 12h10", "M11 18h10"],
+  inventory: ["m12 2-10 5 10 5 10-5-10-5z", "m2 17 10 5 10-5", "m2 12 10 5 10-5"],
+  history: ["M3 12a9 9 0 1 0 3-6.7L3 8", "M3 3v5h5", "M12 7v5l4 2"],
+  refresh: ["M21 12a9 9 0 1 1-3-6.7L21 8", "M21 3v5h-5"],
+  sun: ["M12 3v2", "M12 19v2", "m4.9 4.9 1.4 1.4", "m17.7 17.7 1.4 1.4", "M3 12h2", "M19 12h2", "m4.9 19.1 1.4-1.4", "m17.7 6.3 1.4-1.4", "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"],
+  moon: ["M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"],
+  check: ["M20 6 9 17l-5-5"], x: ["M18 6 6 18", "m6 6 12 12"],
+  key: ["M15.5 7.5 19 4", "m21 2-2 2", "m17 6 3 3", "M10.8 13.2a5 5 0 1 1-7.1 7.1 5 5 0 0 1 7.1-7.1z", "m10.8 13.2 4.7-4.7"],
+  lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
+  search: ["M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z", "m21 21-4.3-4.3"],
+  critical: ["M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86L7.86 2z", "M12 8v4", "M12 16h.01"],
+  high: ["M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z", "M12 9v4", "M12 17h.01"],
+  medium: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z", "M12 8v4", "M12 16h.01"],
+  low: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z", "M12 16v-4", "M12 8h.01"],
+  info: ["M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"],
+  arrow: ["M5 12h14", "m12 5 7 7-7 7"], chevron: ["m9 18 6-6-6-6"], back: ["m15 18-6-6 6-6"],
+  terminal: ["m4 17 6-6-6-6", "M12 19h8"],
+  shieldx: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", "m9.5 9.5 5 5", "m14.5 9.5-5 5"],
+  shieldok: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", "m9 12 2 2 4-4"],
+  copy: ["M8 8h12v12H8z", "M4 16V4h12"],
+  user: ["M20 21a8 8 0 0 0-16 0", "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"],
+  keyboard: ["M2 6h20v12H2z", "M6 10h.01", "M10 10h.01", "M14 10h.01", "M18 10h.01", "M7 14h10"],
+  command: ["M18 3a3 3 0 0 0-3 3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 0 0 0-6z"],
+  enter: ["M9 10 4 15l5 5", "M20 4v7a4 4 0 0 1-4 4H4"],
+  updown: ["m7 15 5 5 5-5", "m7 9 5-5 5 5"],
+  esc: ["M18 6 6 18", "m6 6 12 12"],
+  sparkles: ["M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"],
+  layers: ["m12 2-10 5 10 5 10-5-10-5z", "m2 12 10 5 10-5"],
+  filter: ["M3 5h18", "M6 12h12", "M10 19h4"],
+};
+function icon(name, cls = "i") {
+  return svg("svg", { class: cls, viewBox: "0 0 24 24", "aria-hidden": "true" }, ...(ICONS[name] || []).map((d) => svg("path", { d })));
+}
+const go_ = () => icon("chevron", "i sm go");
+function richText(message) { return String(message).split("`").map((part, i) => (i % 2 ? h("code", { text: part }) : document.createTextNode(part))); }
+function sevChip(sev) {
+  if (!sev) return h("span", { class: "chip neutral plain", text: "No changes" });
+  return h("span", { class: `chip ${sev}` }, icon(sev), sev[0].toUpperCase() + sev.slice(1));
+}
+function statusChip(status) {
+  const cls = { approved: "good", rejected: "bad", unsigned: "bad", new: "accent", changed: "high", removed: "neutral", unverified: "medium" }[status] || "neutral";
+  return h("span", { class: `chip ${cls} plain`, text: STATUS_LABEL[status] || status });
+}
+function ecoBadge(name) { const e = ECO[name] || ECO.Other; return h("span", { class: "eco", title: name, style: { background: e.color }, text: e.tag }); }
+const AVATAR_COLORS = ["#4f46e5", "#0e7490", "#b45309", "#be185d", "#15803d", "#7c3aed", "#1d4ed8", "#c2410c"];
+function avatar(name, size = "") {
+  const clean = String(name || "?").split(" <")[0].replace(/[^\p{L}\p{N} ]/gu, " ").trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  const initials = ((parts[0] || "?")[0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+  let hash = 0; for (const c of String(name)) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  return h("span", { class: `avatar ${size}`, title: name, style: { background: AVATAR_COLORS[hash % AVATAR_COLORS.length] }, text: initials });
+}
+const shortName = (by) => String(by || "").split(" <")[0];
+function rel(iso) {
+  if (!iso) return "";
+  const t = new Date(iso).getTime(); if (isNaN(t)) return String(iso);
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 45) return "just now"; if (s < 3600) return `${Math.round(s / 60)} min ago`; if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  if (s < 86400 * 30) return `${Math.round(s / 86400)} d ago`; return new Date(iso).toLocaleDateString();
+}
+const full = (iso) => { const d = new Date(iso); return isNaN(d) ? String(iso || "") : d.toLocaleString(); };
+const dayKey = (iso) => { const d = new Date(iso); return isNaN(d) ? "Unknown date" : d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" }); };
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = isMac ? "⌘" : "Ctrl";
+
+// ---------------------------------------------------------------- modern controls
+/** Segmented control with a thumb that slides to the active option. */
+function seg(options, value, onChange, { size = "", label = "" } = {}) {
+  const el = h("div", { class: `seg ${size}`, role: "group", "aria-label": label }, h("span", { class: "thumb", "aria-hidden": "true" }),
+    options.map((o) => h("button", { type: "button", "aria-pressed": String(o.value === value), onclick: () => { if (o.value !== value) onChange(o.value); } },
+      o.icon ? icon(o.icon, "i xs") : null, o.label, o.count !== undefined ? h("span", { class: "n", text: o.count }) : null)));
+  return el;
+}
+function placeThumbs(root = document) {
+  root.querySelectorAll(".seg").forEach((s) => {
+    const on = s.querySelector('button[aria-pressed="true"]'), thumb = s.querySelector(".thumb");
+    if (!on || !thumb) return;
+    thumb.style.left = `${on.offsetLeft}px`; thumb.style.width = `${on.offsetWidth}px`;
+  });
+}
+/** Filter chips: single choice with an "All" chip; each chip shows its count. */
+function chips(options, value, onChange, label) {
+  return h("div", { class: "chips", role: "group", "aria-label": label },
+    options.map((o) => h("button", { type: "button", class: `fchip${o.badge ? "" : " text"}`, "aria-pressed": String(o.value === value),
+      onclick: () => onChange(o.value === value && o.value !== "" ? "" : o.value) }, o.badge || null, o.label, o.count !== undefined ? h("span", { class: "n", text: o.count }) : null)));
+}
+/** Switch (a real checkbox with role="switch" underneath, so keyboard and screen readers work). */
+function toggle(checked, onChange, text, { id, cls = "" } = {}) {
+  const input = h("input", { type: "checkbox", role: "switch", id, onchange: (e) => onChange(e.target.checked) });
+  input.checked = checked;
+  return h("label", { class: `switch ${cls}` }, input, h("span", { class: "track", "aria-hidden": "true" }), text ? h("span", {}, text) : null);
+}
+/** Press-and-hold button: deliberate by construction, no typing, no popup. */
+function holdButton(label, onDone) {
+  const fill = h("span", { class: "fill", "aria-hidden": "true" });
+  const text = h("span", { text: label });
+  const b = h("button", { class: "btn approve hold", type: "button", "aria-label": `${label} (press and hold)` }, fill, icon("shieldok", "i sm"), text);
+  let raf = 0, start = 0;
+  const reset = () => { cancelAnimationFrame(raf); raf = 0; b.style.setProperty("--p", "0"); text.textContent = label; };
+  const step = (t) => {
+    const p = Math.min(1, (t - start) / HOLD_MS);
+    b.style.setProperty("--p", String(p));
+    if (p >= 1) { raf = 0; b.classList.add("done"); text.textContent = "Approving…"; onDone(); return; }
+    raf = requestAnimationFrame(step);
+  };
+  const begin = (e) => { if (b.disabled || raf) return; e.preventDefault(); start = performance.now(); text.textContent = "Keep holding…"; raf = requestAnimationFrame(step); };
+  b.addEventListener("pointerdown", begin);
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => { if (raf) reset(); }));
+  b.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) begin(e); });
+  b.addEventListener("keyup", (e) => { if ((e.key === " " || e.key === "Enter") && raf) reset(); });
+  b.addEventListener("click", (e) => e.preventDefault());
+  return b;
+}
+function searchBox(value, onInput, placeholder, id = "q") {
+  const input = h("input", { id, type: "search", placeholder, value, "aria-label": placeholder, autocomplete: "off", oninput: (e) => { onInput(e.target.value); clear.classList.toggle("hidden", !e.target.value); } });
+  const clear = h("button", { class: `clear${value ? "" : " hidden"}`, type: "button", "aria-label": "Clear", onclick: () => { input.value = ""; onInput(""); clear.classList.add("hidden"); input.focus(); } }, icon("x", "i xs"));
+  return h("div", { class: "input", style: { flex: "1 1 260px" } }, icon("search", "i sm"), input, clear);
+}
+
+// ---------------------------------------------------------------- tooltip
+const tip = $("tooltip");
+function showTip(e, header, rows) {
+  tip.replaceChildren(h("div", { class: "tt-h", text: header }), ...rows.map(([color, label, value]) =>
+    h("div", { class: "tt-r" }, color ? h("span", { class: "sw", style: { background: color } }) : null, h("span", { text: label }), h("b", { text: value, style: { marginLeft: "auto" } }))));
+  tip.classList.remove("hidden");
+  tip.style.left = `${Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8)}px`;
+  tip.style.top = `${Math.min(e.clientY + 14, window.innerHeight - tip.offsetHeight - 8)}px`;
+}
+function hideTip() { tip.classList.add("hidden"); }
+function hover(el, header, rows) { el.addEventListener("mousemove", (e) => showTip(e, header, rows)); el.addEventListener("mouseleave", hideTip); return el; }
+
+// ---------------------------------------------------------------- API
+async function api(path, body) {
+  const opts = { headers: { "X-Agentdrift-Token": TOKEN } };
+  if (body !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const res = await fetch(path, opts);
+  let data = {}; try { data = await res.json(); } catch (_) { data = { error: res.statusText }; }
+  return { ok: res.ok, status: res.status, data };
+}
+async function load() {
+  if (ui.loading) return;
+  ui.loading = true; renderChrome();
+  const { ok, data } = await api("/api/state");
+  ui.loading = false;
+  if (!ok) { ui.error = data.error || "Could not load state"; render(); return; }
+  ui.error = ""; ui.S = data; render();
+}
+async function loadDenials(refresh = false) {
+  const { ok, data } = await api("/api/denials" + (refresh ? "?refresh=1" : ""));
+  if (ok) ui.denials = data;
+  if (ui.route.page === "history") renderPage();
+  if (ok && data.status === "loading") setTimeout(() => loadDenials(false), 1500);
+}
+
+// ---------------------------------------------------------------- routing
+function parseRoute() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/");
+  const page = PAGES.some((p) => p.id === parts[0]) ? parts[0] : "overview";
+  ui.route = { page, id: parts[1] ? decodeURIComponent(parts.slice(1).join("/")) : null };
+}
+function go(page, id) { location.hash = `#/${page}` + (id ? `/${encodeURIComponent(id)}` : ""); }
+window.addEventListener("hashchange", () => { parseRoute(); ui.detailTab = "changes"; render(); $("page").focus({ preventScroll: true }); window.scrollTo({ top: 0 }); });
+
+// ---------------------------------------------------------------- data helpers
+const surfaces = () => (ui.S ? ui.S.surfaces : []);
+const pending = () => surfaces().filter((s) => s.approvable || s.status === "unverified").sort(bySeverity);
+const batchable = () => pending().filter((s) => s.approvable && rank(s.worst) < rank("high"));
+function bySeverity(a, b) { return rank(b.worst) - rank(a.worst) || a.ecosystem.localeCompare(b.ecosystem) || a.label.localeCompare(b.label); }
+function find(id) { return surfaces().find((s) => s.id === id); }
+function matches(s, { useStatus = true } = {}) {
+  const q = ui.q.trim().toLowerCase();
+  if (ui.eco && s.ecosystem !== ui.eco) return false;
+  if (ui.sevMin && rank(s.worst) < rank(ui.sevMin)) return false;
+  if (useStatus && ui.status && s.status !== ui.status) return false;
+  return !q || [s.label, s.id, s.source, s.ecosystem, ...s.findings.map((f) => f.message)].join("\n").toLowerCase().includes(q);
+}
+function countBy(items, fn) { const m = {}; for (const x of items) { const k = fn(x); m[k] = (m[k] || 0) + 1; } return m; }
+
+// ---------------------------------------------------------------- chrome
+function renderChrome() {
+  const S = ui.S, p = pending();
+  const blocking = S ? p.filter((s) => s.approvable && rank(s.worst) >= rank(S.fail_on)).length : 0;
+  const counts = { review: p.length ? { n: p.length, hot: blocking > 0 } : null, batch: batchable().length ? { n: batchable().length } : null,
+    inventory: { n: surfaces().length }, history: S ? { n: S.log.length } : null };
+  $("menu").replaceChildren(...PAGES.map((pg) => h("a", { href: `#/${pg.id}`, "aria-current": ui.route.page === pg.id ? "page" : null },
+    icon(pg.id), pg.label, counts[pg.id] ? h("span", { class: `count${counts[pg.id].hot ? " hot" : ""}`, text: counts[pg.id].n }) : h("span", { style: { marginLeft: "auto" } }), h("kbd", { text: pg.key }))));
+  if (S) {
+    $("workspace").replaceChildren(h("div", { class: "eyebrow", text: S.include_user ? "Project + this machine" : "Project" }),
+      h("div", { class: "v", text: S.project || S.root, title: S.root }), h("div", { class: "s mono", text: S.root, title: S.root }));
+    const [name, mail] = String(S.identity).split(" <");
+    $("me").replaceChildren(h("div", { class: "me", title: `Windows account: ${S.account}` }, avatar(S.identity, "lg"),
+      h("div", { class: "who" }, h("div", { class: "name", text: name }), mail ? h("div", { class: "mail", text: mail.replace(/>$/, "") }) : null,
+        S.signing.key ? h("div", { class: "sig", title: S.signing.fingerprint || "" }, icon("key", "i xs"), S.signing.verifying ? "Signing · verified approvers" : "Signing decisions")
+          : h("div", { class: "sig off" }, icon("key", "i xs"), "Not signing"))));
+    $("scanned").textContent = ui.loading ? "Scanning…" : `Scanned ${rel(S.scanned_at)}`;
+  }
+  const page = PAGES.find((p) => p.id === ui.route.page);
+  const crumb = [h("a", { href: `#/${page.id}`, text: page.label })];
+  if (ui.route.id && find(ui.route.id)) crumb.push(icon("chevron", "i xs"), h("b", { text: find(ui.route.id).label }));
+  else crumb[0] = h("b", { text: page.label });
+  $("crumbs").replaceChildren(...crumb);
+  $("cmdk").replaceChildren(icon("search", "i sm"), h("span", { text: "Search surfaces, pages, actions…" }), h("kbd", { text: MOD }), h("kbd", { text: "K" }));
+  $("rescan").replaceChildren(icon("refresh", ui.loading ? "i sm spin" : "i sm"));
+  $("rescan").disabled = ui.loading;
+  const dark = document.documentElement.dataset.theme === "dark";
+  const t = $("theme-switch");
+  if (!t.firstChild) {
+    const input = h("input", { type: "checkbox", role: "switch", "aria-label": "Dark mode", onchange: (e) => setTheme(e.target.checked ? "dark" : "light") });
+    t.append(icon("sun", "i sm"), input, h("span", { class: "track", "aria-hidden": "true" }), icon("moon", "i sm"));
+    t.style.gap = "8px"; t.style.color = "var(--faint)";
+  }
+  t.querySelector("input").checked = dark;
+  $("keys-btn").replaceChildren(icon("keyboard", "i sm"));
+}
+function render() { renderChrome(); renderPage(); }
+function renderPage() {
+  const page = $("page");
+  if (ui.error) { page.replaceChildren(h("div", { class: "notice bad" }, icon("high"), h("div", {}, h("b", { text: "Could not scan" }), h("div", { text: ui.error })))); return; }
+  if (!ui.S) { page.replaceChildren(skeleton()); return; }
+  const fn = { overview: pageOverview, review: pageReview, batch: pageBatch, inventory: pageInventory, history: pageHistory }[ui.route.page];
+  page.replaceChildren(h("div", { class: "fade-in" }, ...[].concat(fn())));
+  requestAnimationFrame(() => placeThumbs(page));
+}
+function skeleton() {
+  return h("div", {}, h("div", { class: "skeleton", style: { height: "40px", width: "280px", marginBottom: "22px" } }),
+    h("div", { class: "skeleton", style: { height: "170px", marginBottom: "16px" } }),
+    h("div", { class: "grid kpis" }, [1, 2, 3, 4].map(() => h("div", { class: "skeleton", style: { height: "112px" } }))));
+}
+function head(title, sub, ...actions) { return h("header", { class: "page-head" }, h("div", { class: "grow" }, h("h1", { text: title }), sub ? h("p", {}, sub) : null), ...actions); }
+const gap = (px = 16) => h("div", { style: { height: `${px}px` } });
+
+// =================================================================================================
+// Overview
+// =================================================================================================
+function pageOverview() {
+  const S = ui.S, p = pending(), failOn = rank(S.fail_on);
+  const blocking = p.filter((s) => s.approvable && rank(s.worst) >= failOn);
+  const crit = p.filter((s) => s.worst === "critical").length;
+  const approved = surfaces().filter((s) => s.status === "approved").length;
+  const rejectedOpen = surfaces().filter((s) => s.status === "rejected").length;
+  const recent = S.log.filter((e) => Date.now() - new Date(e.at).getTime() < 30 * 86400e3).length;
+  const nBatch = batchable().length;
+
+  const hero = h("section", { class: `hero ${blocking.length ? "fail" : "pass"}` },
+    h("div", {},
+      h("span", { class: "kicker" }, icon(blocking.length ? "shieldx" : "shieldok", "i sm"), blocking.length ? "Check would fail" : "Check would pass"),
+      h("h2", { text: blocking.length ? `${plural(blocking.length, "change")} need${blocking.length === 1 ? "s" : ""} a decision`
+        : p.length ? "Only lower-risk changes are waiting" : "Every agent surface matches what was approved" }),
+      h("p", {}, blocking.length ? `At or above “${S.fail_on}”. Your agents run with these changes until someone approves or reverts them.`
+        : p.length ? `${plural(p.length, "surface")} changed below the “${S.fail_on}” threshold.` : "Nothing has drifted since the last approval."),
+      h("div", { class: "ctas" },
+        p.length ? h("button", { class: "btn primary", type: "button", onclick: () => go("review", p[0].id) }, "Start reviewing", icon("arrow", "i sm arrow")) : null,
+        nBatch ? h("button", { class: "btn", type: "button", onclick: () => go("batch") }, icon("batch", "i sm"), `Batch review · ${nBatch}`) : null,
+        h("button", { class: "btn", type: "button", onclick: openPalette }, icon("search", "i sm"), "Jump to…", h("kbd", { text: MOD }), h("kbd", { text: "K" })))),
+    h("div", { class: "figure" }, h("div", { class: "big", text: p.length }), h("div", { class: "l", text: "waiting for review" })));
+
+  const kpis = h("section", { class: "grid kpis" },
+    kpi("Critical", crit, "pending surfaces", "crit", "critical", () => { ui.sevMin = "critical"; ui.eco = ""; go("review"); }),
+    kpi("Approved", approved, `of ${surfaces().length} surfaces`, "good", "shieldok", () => { ui.status = "approved"; ui.eco = ""; ui.sevMin = ""; go("inventory"); }),
+    kpi("Rejected, still open", rejectedOpen, "not reverted yet", rejectedOpen ? "crit" : "", "shieldx", () => { ui.status = "rejected"; ui.eco = ""; ui.sevMin = ""; go("inventory"); }),
+    kpi("Decisions", recent, "in the last 30 days", "accent", "history", () => go("history")));
+
+  const notices = [];
+  if (!S.baseline_exists) notices.push(h("div", { class: "notice" }, icon("info"), h("div", {}, h("b", { text: "No approved baseline yet. " }), "Everything is new. Review each surface and approve what you accept; the first approval creates ", h("code", { text: ".agentdrift/baseline.json" }), ".")));
+  if (!S.signing.verifying) notices.push(h("div", { class: "notice" }, icon("key"), h("div", {}, h("b", { text: "Approvals are signed but not yet verified. " }), "Run ", h("code", { text: "agentdrift signers add" }), " and commit ", h("code", { text: ".agentdrift/allowed_signers" }), " so a hand-edited or forged approval counts as unapproved.")));
+  for (const w of S.warnings) notices.push(h("div", { class: "notice warn" }, icon("high"), h("div", { text: w })));
+
+  return [head("Overview", `Agent surfaces in ${S.root}`), hero, gap(), kpis, gap(), ...notices.map((n) => h("div", { style: { marginBottom: "12px" } }, n)),
+    h("section", { class: "grid two" }, card("Pending changes by severity", severityChart(), "sev"), card("Surfaces by ecosystem", ecosystemChart(), "eco")), gap(),
+    h("section", { class: "grid two" }, card("Highest risk", topRisks()), card("Recent decisions", recentDecisions(), null,
+      h("button", { class: "btn sm", type: "button", onclick: () => go("history") }, "All history", icon("arrow", "i xs arrow"))))];
+}
+function kpi(label, value, sub, tone, ic, onclick) {
+  return h("button", { class: `kpi action ${tone || ""}`, type: "button", onclick },
+    h("div", { class: "top" }, h("span", { class: "ico" }, icon(ic, "i sm")), label, go_()),
+    h("div", { class: "v", text: value, style: tone === "crit" && value ? { color: "var(--crit)" } : null }), h("div", { class: "d", text: sub }));
+}
+function card(title, body, tableKey, action) {
+  const toggleView = tableKey ? seg([{ value: "chart", label: "Chart" }, { value: "table", label: "Table" }], ui.chartTables.has(tableKey) ? "table" : "chart",
+    (v) => { v === "table" ? ui.chartTables.add(tableKey) : ui.chartTables.delete(tableKey); renderPage(); }, { label: `${title}: view` }) : null;
+  return h("div", { class: "card" }, h("div", { class: "card-h" }, title, h("span", { class: "right" }, action, toggleView)), h("div", { class: "card-b" }, body));
+}
+
+// --- severity: tall segmented bar + rows that open the queue filtered to that severity
+function severityChart() {
+  const counts = ui.S.counts, order = ["critical", "high", "medium", "low", "info"];
+  const total = order.reduce((n, s) => n + (counts[s] || 0), 0);
+  const color = { critical: "var(--crit)", high: "var(--high)", medium: "var(--med)", low: "var(--low)", info: "var(--info)" };
+  if (!total) return emptyState("No pending changes", "Nothing to grade right now.");
+  if (ui.chartTables.has("sev")) {
+    return h("table", { class: "data" }, h("thead", {}, h("tr", {}, h("th", { text: "Severity" }), h("th", { class: "num", text: "Changes" }), h("th", { class: "num", text: "Share" }))),
+      h("tbody", {}, order.map((s) => h("tr", {}, h("td", {}, sevChip(s)), h("td", { class: "num", text: counts[s] || 0 }), h("td", { class: "num", text: `${Math.round(100 * (counts[s] || 0) / total)}%` })))));
+  }
+  const bar = h("div", { class: "segbar", role: "img", "aria-label": order.map((s) => `${counts[s] || 0} ${s}`).join(", ") },
+    order.filter((s) => counts[s]).map((s) => hover(h("div", { style: { flex: String(counts[s]), background: color[s] } }),
+      `${s[0].toUpperCase() + s.slice(1)} changes`, [[color[s], "Changes", String(counts[s])], [null, "Share", `${Math.round(100 * counts[s] / total)}%`]])));
+  const rows = order.map((s) => {
+    const n = counts[s] || 0;
+    const inner = [h("span", { class: "sw", style: { background: color[s], width: "12px", height: "12px" } }), sevChip(s), h("span"),
+      h("span", { class: "val", text: n }), h("span", { class: "pct", text: `${Math.round(100 * n / total)}%` })];
+    return n ? h("button", { class: "meter action", type: "button", title: `Review ${s} changes`, onclick: () => { ui.sevMin = s; ui.eco = ""; go("review"); } }, ...inner, go_())
+      : h("div", { class: "meter" }, ...inner, h("span"));
+  });
+  return h("div", {}, h("div", { class: "legend" }, h("span", { text: `${total} changes across ${plural(pending().length, "surface")}` })), bar, h("div", {}, rows));
+}
+
+// --- ecosystems: stacked bars; each row opens the inventory filtered to it
+function ecosystemChart() {
+  const by = {};
+  for (const s of surfaces()) { const e = (by[s.ecosystem] ||= { approved: 0, review: 0 }); if (s.status === "approved") e.approved++; else e.review++; }
+  const names = Object.keys(by).sort((a, b) => (by[b].approved + by[b].review) - (by[a].approved + by[a].review));
+  if (!names.length) return emptyState("Nothing found", "No agent configuration was found here.");
+  if (ui.chartTables.has("eco")) {
+    return h("table", { class: "data" }, h("thead", {}, h("tr", {}, h("th", { text: "Ecosystem" }), h("th", { class: "num", text: "Approved" }), h("th", { class: "num", text: "Needs review" }), h("th", { class: "num", text: "Total" }))),
+      h("tbody", {}, names.map((n) => h("tr", {}, h("td", {}, h("span", { style: { display: "inline-flex", gap: "8px", alignItems: "center" } }, ecoBadge(n), n)),
+        h("td", { class: "num", text: by[n].approved }), h("td", { class: "num", text: by[n].review }), h("td", { class: "num", text: by[n].approved + by[n].review })))));
+  }
+  const max = Math.max(...names.map((n) => by[n].approved + by[n].review));
+  return h("div", {},
+    h("div", { class: "legend" }, h("span", {}, h("span", { class: "sw", style: { background: "var(--series-1)" } }), "Approved"), h("span", {}, h("span", { class: "sw", style: { background: "var(--series-2)" } }), "Needs review")),
+    h("div", { class: "bars" }, names.map((n) => {
+      const e = by[n], total = e.approved + e.review;
+      const rows = [["var(--series-1)", "Approved", String(e.approved)], ["var(--series-2)", "Needs review", String(e.review)]];
+      const track = h("div", { class: "bar-track", style: { width: `${Math.max(4, 100 * total / max)}%` } },
+        e.approved ? hover(h("div", { style: { flex: String(e.approved), background: "var(--series-1)" } }), n, rows) : null,
+        e.review ? hover(h("div", { style: { flex: String(e.review), background: "var(--series-2)" } }), n, rows) : null);
+      return h("button", { class: "bar-row action", type: "button", title: `Show ${n} in the inventory`, onclick: () => { ui.eco = n; ui.status = ""; ui.sevMin = ""; go("inventory"); } },
+        h("span", { class: "name" }, ecoBadge(n), h("span", { text: n, title: n })), h("span", {}, track), h("span", { class: "tip", text: total }), go_());
+    })));
+}
+function topRisks() {
+  const rows = [];
+  for (const s of pending()) for (const f of s.findings) if (rank(f.severity) >= rank("high")) rows.push([s, f]);
+  rows.sort((a, b) => rank(b[1].severity) - rank(a[1].severity));
+  if (!rows.length) return emptyState("No high-risk changes", "Nothing at high or critical is waiting.");
+  return h("div", { class: "list" }, rows.slice(0, 6).map(([s, f]) => h("button", { class: "row action", type: "button", onclick: () => go("review", s.id) },
+    sevChip(f.severity), h("div", { class: "t" }, h("b", { text: s.label }), h("span", { text: f.message.replace(/`/g, "") })), ecoBadge(s.ecosystem),
+    h("span", { class: "cta" }, "Review", icon("chevron", "i xs go")))));
+}
+function recentDecisions() {
+  const log = ui.S.log.slice(0, 4);
+  if (!log.length) return emptyState("No decisions yet", "Approvals and rejections will show up here.", false);
+  return h("div", {}, log.map(decisionEvent));
+}
+function emptyState(title, text, good = true) {
+  return h("div", { class: "empty" }, h("div", { class: "big-i", style: good ? null : { background: "var(--panel-2)", color: "var(--muted)" } }, icon(good ? "check" : "sparkles")),
+    h("h3", { text: title }), h("div", { text }));
+}
+
+// =================================================================================================
+// Review queue: list + detail; the decision lives at the bottom of the detail, in the page
+// =================================================================================================
+function pageReview() {
+  const all = pending(), p = all.filter((s) => matches(s, { useStatus: false }));
+  let current = ui.route.id ? find(ui.route.id) : null;
+  if (!current && p.length && !ui.route.id) current = p[0];
+  const ecoCounts = countBy(all, (s) => s.ecosystem);
+  const tools = h("div", { class: "queue-tools" },
+    searchBox(ui.q, (v) => { ui.q = v; refreshQueue(); }, "Filter changes…"),
+    seg([{ value: "", label: "All" }, { value: "critical", label: "Critical" }, { value: "high", label: "High+" }, { value: "medium", label: "Medium+" }], ui.sevMin,
+      (v) => { ui.sevMin = v; renderPage(); }, { label: "Minimum severity" }),
+    Object.keys(ecoCounts).length > 1 ? chips([{ value: "", label: "All", count: all.length },
+      ...Object.keys(ecoCounts).sort().map((e) => ({ value: e, label: (ECO[e] || ECO.Other).tag === e ? e : e.replace("Claude ", "").replace("Microsoft 365 ", "M365 "), badge: ecoBadge(e), count: ecoCounts[e] }))],
+      ui.eco, (v) => { ui.eco = v; renderPage(); }, "Ecosystem") : null);
+  const queue = h("div", { class: "card queue" }, tools, h("div", { class: "scroll", id: "queue-list" }, queueList(p, current)));
+  const detail = current ? detailView(current) : h("div", { class: "card" }, emptyState(all.length ? "Pick a change" : "All clear",
+    all.length ? "Select a surface on the left to see exactly what changed." : "Nothing is waiting for a decision."));
+  return [head("Review queue", "Open a change, read it, then decide at the bottom of the page. Decisions are recorded under your name and signed.",
+    batchable().length ? h("button", { class: "btn tonal", type: "button", onclick: () => go("batch") }, icon("batch", "i sm"), `Batch review · ${batchable().length}`) : null),
+    h("div", { class: "review" }, queue, h("div", { class: "detail" }, detail))];
+}
+function queueList(p, current) {
+  if (!p.length) return emptyState(pending().length ? "No matches" : "Nothing to review", pending().length ? "Try another filter." : "Every surface matches its approval.", !pending().length);
+  const groups = {};
+  for (const s of p) (groups[s.ecosystem] ||= []).push(s);
+  return h("div", { class: "list" }, Object.entries(groups).map(([eco, items]) => [
+    h("div", { class: "group-h" }, ecoBadge(eco), eco, h("span", { text: `· ${items.length}` })),
+    items.map((s) => h("button", { class: "row action", type: "button", "aria-current": current && current.id === s.id ? "true" : null, onclick: () => go("review", s.id) },
+      sevChip(s.worst), h("div", { class: "t" }, h("b", { text: s.label }), h("span", { class: "mono", text: s.source || s.id })),
+      s.status === "rejected" ? h("span", { class: "chip bad plain", text: "Rejected" }) : null, go_())),
+  ]));
+}
+function refreshQueue() {
+  const list = $("queue-list"); if (!list) return;
+  list.replaceChildren(queueList(pending().filter((s) => matches(s, { useStatus: false })), ui.route.id ? find(ui.route.id) : null));
+}
+
+function detailView(s) {
+  const nFind = s.findings.filter((f) => f.change !== "unverified").length;
+  const copyBtn = h("button", { class: "icon-btn sm", type: "button", title: "Copy path", "aria-label": "Copy path",
+    onclick: () => { navigator.clipboard && navigator.clipboard.writeText(s.source || s.id); ui.copied = s.id; renderPage(); setTimeout(() => { ui.copied = ""; renderPage(); }, 1400); } },
+    icon(ui.copied === s.id ? "check" : "copy", "i xs"));
+  const tabs = seg([{ value: "changes", label: "Changes", count: nFind }, { value: "config", label: s.status === "removed" ? "Last approved" : "Configuration", count: Object.keys(s.fields).length },
+    { value: "history", label: "History", count: s.history.length }], ui.detailTab, (v) => { ui.detailTab = v; renderPage(); }, { size: "lg", label: "Detail view" });
+  const diffToggle = ui.detailTab === "changes" && s.findings.some((f) => f.diff) ? seg([{ value: "unified", label: "Unified" }, { value: "split", label: "Side by side" }], ui.diffMode,
+    (v) => { ui.diffMode = v; renderPage(); }, { label: "Diff layout" }) : null;
+  const headCard = h("div", { class: "card" },
+    h("div", { class: "detail-head" }, ecoBadge(s.ecosystem),
+      h("div", { style: { minWidth: 0, flex: 1 } }, h("h2", { text: s.label }),
+        h("div", { class: "path mono" }, h("span", { text: s.source || s.id }), copyBtn),
+        h("div", { class: "chips" }, sevChip(s.worst), statusChip(s.status), h("span", { class: "chip neutral plain", text: s.ecosystem }),
+          s.verified ? (s.verified.ok ? h("span", { class: "chip good", title: "Approval signature verified" }, icon("shieldok"), `Signed by ${s.verified.principal}`)
+            : h("span", { class: "chip bad", title: s.verified.reason }, icon("shieldx"), "Approval not verified")) : null))),
+    h("div", { class: "detail-tabs" }, tabs, diffToggle),
+    h("div", { class: "card-b" }, ui.detailTab === "changes" ? changesView(s) : ui.detailTab === "config" ? fieldsTable(s.fields) : surfaceHistory(s)));
+  const parts = [headCard];
+  if (s.rejection) parts.push(h("div", { class: "notice bad" }, icon("shieldx"),
+    h("div", {}, h("b", { text: `Rejected by ${shortName(s.rejection.by)} · ${rel(s.rejection.at)}` }), h("div", { text: s.rejection.note || "" }),
+      h("div", { style: { marginTop: "4px", opacity: ".85" }, text: "It stays unapproved until it is reverted. You can still approve it below if the decision has changed." }))));
+  const key = `one:${s.id}`;
+  if (ui.results[key]) parts.push(resultBox(ui.results[key], key));
+  else if (s.approvable) parts.push(decisionSection([s], key));
+  else if (s.status === "approved" && s.approval) parts.push(h("div", { class: "notice good" }, icon("shieldok"),
+    h("div", {}, h("b", { text: `Approved by ${shortName(s.approval.by)} · ${rel(s.approval.at)}` }), s.approval.note ? h("div", { text: s.approval.note }) : null)));
+  else if (s.status === "unverified") parts.push(h("div", { class: "notice warn" }, icon("high"), h("div", { text: `Could not verify: ${s.unverified_reason || ""}` })));
+  return parts;
+}
+function changesView(s) {
+  const fs = s.findings.filter((f) => f.change !== "unverified");
+  if (!fs.length) return emptyState("No changes", "This surface matches its approved state.");
+  return h("div", {},
+    fs.map((f) => h("div", { class: "finding" }, h("div", {}, sevChip(f.severity)), h("div", { class: "msg" }, h("div", {}, richText(f.message)), f.diff ? diffView(f.diff) : null))),
+    s.status === "new" ? h("div", { style: { marginTop: "14px" } }, h("div", { class: "group-h", text: "Everything this surface contains" }), fieldsTable(s.fields)) : null);
+}
+function diffView(text) {
+  const lines = text.split("\n").filter((l) => !l.startsWith("+++") && !l.startsWith("---"));
+  const added = lines.filter((l) => l.startsWith("+")).length, removed = lines.filter((l) => l.startsWith("-")).length;
+  const bar = h("div", { class: "diff-bar" }, h("span", {}, h("b", { text: `+${added}`, style: { color: "var(--add-ink)" } }), "  ", h("b", { text: `−${removed}`, style: { color: "var(--del-ink)" } }), "  lines"), h("span", { text: "approved → current" }));
+  if (ui.diffMode === "split") {
+    const left = [], right = [];
+    for (const l of lines) {
+      if (l.startsWith("@@")) { left.push(["hunk", l]); right.push(["hunk", l]); continue; }
+      if (l.startsWith("-")) left.push(["del", l.slice(1)]);
+      else if (l.startsWith("+")) right.push(["add", l.slice(1)]);
+      else { while (left.length < right.length) left.push(["gap", ""]); while (right.length < left.length) right.push(["gap", ""]); left.push(["", l.slice(1)]); right.push(["", l.slice(1)]); }
+    }
+    while (left.length < right.length) left.push(["gap", ""]); while (right.length < left.length) right.push(["gap", ""]);
+    const col = (title, rows) => h("div", {}, h("div", { class: "side-h", text: title }), rows.map(([c, t]) => h("span", { class: c, text: t || " " })));
+    return h("div", { class: "diff-wrap" }, bar, h("div", { class: "split" }, col("Approved", left), col("Current", right)));
+  }
+  return h("div", { class: "diff-wrap" }, bar, h("pre", { class: "diff" }, lines.map((line) =>
+    h("span", { class: line.startsWith("@@") ? "hunk" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "", text: line || " " }))));
+}
+function fieldsTable(fields) {
+  const entries = Object.entries(fields);
+  if (!entries.length) return emptyState("Nothing recorded", "This surface has no fields.", false);
+  return h("table", { class: "fields" }, h("tbody", {}, entries.map(([k, v]) => {
+    let cell;
+    if (Array.isArray(v)) cell = v.length ? h("ul", {}, v.map((x) => h("li", {}, h("code", { text: x })))) : h("span", { class: "chip neutral plain", text: "empty" });
+    else if (typeof v === "string" && (v.includes("\n") || v.length > 140)) cell = h("pre", { class: "mono", text: v });
+    else cell = h("code", { text: v === null ? "null" : String(v) });
+    return h("tr", {}, h("th", { class: "mono", text: k }), h("td", {}, cell));
+  })));
+}
+function surfaceHistory(s) {
+  if (!s.history.length) return emptyState("No decisions yet", "Nobody has approved or rejected this surface.", false);
+  return h("div", {}, s.history.map((e) => h("div", { class: "event" },
+    h("div", { class: `dot ${e.decision === "reject" ? "bad" : "good"}` }, icon(e.decision === "reject" ? "x" : "check", "i sm")),
+    h("div", {}, h("div", { class: "line1" }, avatar(e.by, "sm"), h("b", { text: `${e.decision === "reject" ? "Rejected" : "Approved"} by ${shortName(e.by)}` }),
+      signedChip(e.signed), h("span", { class: "when", text: full(e.at) })), e.note ? h("div", { class: "quote", text: e.note }) : null))));
+}
+function signedChip(signed) {
+  return signed ? h("span", { class: "chip good", title: "Signed with the approver's SSH key" }, icon("key"), "Signed")
+    : h("span", { class: "chip neutral", title: "Recorded without a signature" }, icon("key"), "Unsigned");
+}
+
+// ---------------------------------------------------------------- the decision
+function decisionSection(items, key) {
+  const S = ui.S;
+  if (ui.results[key]) return resultBox(ui.results[key], key);
+  const critical = items.filter((s) => s.worst === "critical");
+  const draft = (ui.drafts[key] ||= { note: "", reviewed: false, error: "" });
+  const isBatch = key.startsWith("batch");
+  const unlocked = !isBatch || ui.batchSeenEnd;
+  const allRejected = items.every((s) => s.status === "rejected");
+  const minNote = S.rules.min_note;
+
+  const counter = h("span", { class: "counter" });
+  const hint = h("span", { class: "hint" });
+  const err = h("div", { class: "error", role: "alert", text: draft.error });
+  const rejectBtn = h("button", { class: `btn reject${allRejected ? " hidden" : ""}`, type: "button", onclick: () => decide("reject", items, key, draft) }, icon("x", "i sm"), isBatch ? "Reject all" : "Reject");
+  const approveLabel = isBatch ? `Approve ${plural(items.length, "surface")}` : "Approve change";
+  const approveBtn = critical.length ? holdButton(`Hold to approve`, () => decide("approve", items, key, draft, true))
+    : h("button", { class: "btn approve", type: "button", onclick: () => decide("approve", items, key, draft) }, icon("check", "i sm"), approveLabel);
+  const sync = () => {
+    const n = draft.note.trim().length, noteOk = n >= minNote;
+    counter.textContent = noteOk ? "✓ note" : `${n}/${minNote}`; counter.className = `counter${noteOk ? " ok" : ""}`;
+    approveBtn.disabled = !(unlocked && noteOk && draft.reviewed);
+    rejectBtn.disabled = !(unlocked && noteOk) || allRejected;
+    hint.replaceChildren(icon(!unlocked || !noteOk || !draft.reviewed ? "info" : "check", "i xs"),
+      allRejected && !draft.reviewed ? "Already rejected in exactly this state. Approve only if the decision has changed."
+      : !unlocked ? "Scroll through every change above to unlock"
+      : !noteOk ? `Write a note (at least ${minNote} characters)` : !draft.reviewed ? "Switch on the review confirmation to approve"
+      : critical.length ? "Press and hold to approve the critical change" : "Ready to decide");
+  };
+  const note = h("textarea", { class: "textarea", id: `note-${key}`, placeholder: "Why is this OK, or what should change instead? It is saved in the history with your name.",
+    oninput: (e) => { draft.note = e.target.value; sync(); } });
+  note.value = draft.note;
+  const [name] = String(S.identity).split(" <");
+  const section = h("section", { class: "decide", "aria-label": "Your decision" }, h("div", { class: "decide-in" },
+    h("div", { class: "decide-h" }, h("span", { class: "ico" }, icon("shieldok", "i sm")),
+      h("div", {}, h("h3", { text: "Your decision" }), h("div", { class: "sub", text: isBatch ? `Applies to the ${plural(items.length, "surface")} above` : "Applies to this surface only" }))),
+    h("div", { class: "decide-b" },
+      h("div", { class: "identity" }, avatar(S.identity, "lg"),
+        h("div", { class: "who" }, h("div", { class: "name", text: `Deciding as ${name}` }),
+          h("div", { class: "meta" },
+            h("span", { class: "chip neutral", title: "From your git identity and Windows account. It cannot be changed here." }, icon("lock"), "Identity from this machine"),
+            S.signing.key ? h("span", { class: "chip good", title: S.signing.fingerprint || "" }, icon("key"), "Signed with your SSH key")
+              : h("span", { class: "chip high" }, icon("key"), "Unsigned: no SSH key")))),
+      h("div", {}, h("div", { class: "field-h" }, h("label", { for: `note-${key}`, text: "Note" }), counter), note),
+      h("div", { class: "confirm-row" }, h("div", {}, h("b", { text: isBatch ? "I read every change listed above" : "I read every change shown above" }),
+        h("div", { class: "muted", style: { fontSize: "12.5px" }, text: "Required to approve. Not needed to reject." })),
+        toggle(draft.reviewed, (v) => { draft.reviewed = v; sync(); }, null, { id: `rev-${key}` })),
+      critical.length ? h("div", { class: "danger" }, icon("critical"), h("div", {}, h("b", { text: `${plural(critical.length, "critical change")}. ` }),
+        "This gives an agent broad power: every tool, unrestricted shell, a permission bypass or open network access. Approving it takes a press and hold.")) : null,
+      err,
+      h("div", { class: "actions" }, hint, rejectBtn, approveBtn))));
+  sync();
+  return section;
+}
+async function decide(kind, items, key, draft, held = false) {
+  const body = { surfaces: items.map((s) => s.id), expected: Object.fromEntries(items.map((s) => [s.id, s.fingerprint])), note: draft.note.trim(),
+    reviewed: draft.reviewed, confirmation: held ? ui.S.rules.critical_confirmation : "" };
+  draft.error = "";
+  const { ok, status, data } = await api(kind === "approve" ? "/api/approve" : "/api/reject", body);
+  if (!ok) {
+    draft.error = data.error || `Request failed (${status})`;
+    if (status === 409) { draft.error += " The page now shows the latest version."; draft.reviewed = false; await load(); } else renderPage();
+    return;
+  }
+  ui.results[key] = { kind, by: data.by, signed: data.signed, count: items.length, at: new Date().toISOString(), note: body.note };
+  delete ui.drafts[key];
+  await load();
+}
+function resultBox(r, key) {
+  const ok = r.kind === "approve", next = pending()[0];
+  return h("div", { class: `result ${ok ? "ok" : "no"}`, role: "status" },
+    h("div", { class: `dot ${ok ? "good" : "bad"}` }, icon(ok ? "check" : "x", "i sm")),
+    h("div", { style: { flex: 1, minWidth: 0 } },
+      h("b", { text: `${ok ? "Approved" : "Rejected"}${r.count > 1 ? ` ${plural(r.count, "surface")}` : ""} by ${shortName(r.by)}` }),
+      h("div", { class: "muted", text: `${r.signed ? "Signed and recorded" : "Recorded (unsigned)"} ${rel(r.at)}. ${ok ? "Commit .agentdrift/ to share it." : "It stays unapproved until it is reverted."}` }),
+      r.note ? h("div", { class: "quote", text: r.note }) : null),
+    h("div", { style: { display: "flex", gap: "8px", flexDirection: "column" } },
+      next ? h("button", { class: "btn primary sm", type: "button", onclick: () => { delete ui.results[key]; go("review", next.id); } }, "Next change", icon("arrow", "i xs arrow")) : null,
+      h("button", { class: "btn sm", type: "button", onclick: () => go("history") }, "View history")));
+}
+
+// =================================================================================================
+// Batch review: lower-risk surfaces only, every change spelled out on the page
+// =================================================================================================
+function pageBatch() {
+  const key = "batch", title = "Batch review";
+  if (ui.results[key]) return [head(title, "Lower-risk changes, decided together."), resultBox(ui.results[key], key)];
+  const all = batchable(), items = all.filter((s) => !ui.batchExcluded.has(s.id));
+  const high = pending().filter((s) => s.approvable && rank(s.worst) >= rank("high")).length;
+  if (!all.length) return [head(title, "Lower-risk changes, decided together."),
+    h("div", { class: "card" }, emptyState("Nothing to batch", high ? `The ${plural(high, "change")} waiting are high or critical; those are decided one at a time in the review queue.` : "No lower-risk changes are waiting."))];
+  const sections = all.map((s) => {
+    const included = !ui.batchExcluded.has(s.id);
+    return h("div", { class: "card", style: { opacity: included ? "1" : ".5", transition: "opacity .2s" } },
+      h("div", { class: "card-h" }, ecoBadge(s.ecosystem), h("span", { text: s.label }), sevChip(s.worst), statusChip(s.status),
+        h("span", { class: "right" }, toggle(included, (v) => { v ? ui.batchExcluded.delete(s.id) : ui.batchExcluded.add(s.id); ui.batchSeenEnd = false; renderPage(); }, "Include", { cls: "accent" }))),
+      h("div", { class: "card-b" }, h("div", { class: "mono muted", style: { marginBottom: "6px" }, text: s.source }), changesView(s)));
+  });
+  const end = h("div", { id: "batch-end", style: { height: "1px" } });
+  const section = items.length ? decisionSection(items, key) : h("div", { class: "notice", text: "Include at least one surface to decide." });
+  queueMicrotask(() => {
+    const target = $("batch-end"); if (!target || ui.batchSeenEnd) return;
+    new IntersectionObserver((entries, obs) => {
+      if (entries.some((e) => e.isIntersecting)) { ui.batchSeenEnd = true; obs.disconnect(); const keep = window.scrollY; renderPage(); window.scrollTo(0, keep); }
+    }).observe(target);
+  });
+  return [head(title, `Medium and lower-risk changes only (${plural(all.length, "surface")}). High and critical changes are always decided one at a time.`),
+    h("div", { class: "notice", style: { marginBottom: "16px" } }, icon("info"), h("div", { text: "Every change is shown in full below. The decision at the end unlocks once you have scrolled past all of them." })),
+    h("div", { class: "grid" }, sections), end, gap(), section];
+}
+
+// =================================================================================================
+// Inventory
+// =================================================================================================
+function pageInventory() {
+  const base = surfaces();
+  const ecoCounts = countBy(base, (s) => s.ecosystem), statusCounts = countBy(base, (s) => s.status);
+  const tools = h("div", { class: "stack", style: { marginBottom: "16px" } },
+    h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap" } }, searchBox(ui.q, (v) => { ui.q = v; const t = $("inv-body"); if (t) t.replaceChildren(...invRows()); }, "Search surfaces…")),
+    chips([{ value: "", label: "All ecosystems", count: base.length }, ...Object.keys(ecoCounts).sort().map((e) => ({ value: e, label: e, badge: ecoBadge(e), count: ecoCounts[e] }))], ui.eco, (v) => { ui.eco = v; renderPage(); }, "Ecosystem"),
+    chips([{ value: "", label: "Any status" }, ...Object.keys(statusCounts).sort().map((s) => ({ value: s, label: STATUS_LABEL[s] || s, count: statusCounts[s] }))], ui.status, (v) => { ui.status = v; renderPage(); }, "Status"));
+  const rows = invRows();
+  const table = h("div", { class: "card", style: { overflow: "auto" } }, h("table", { class: "data" },
+    h("thead", {}, h("tr", {}, h("th", { text: "Surface" }), h("th", { text: "Ecosystem" }), h("th", { text: "Risk" }), h("th", { text: "Status" }), h("th", { text: "Last decision" }), h("th", {}))),
+    h("tbody", { id: "inv-body" }, rows)));
+  return [head("Inventory", `Every agent surface found (${base.length}), approved or not.`), tools, rows.length ? table : h("div", { class: "card" }, emptyState("No matches", "Try another filter.", false))];
+}
+function invRows() {
+  return surfaces().filter((s) => matches(s)).sort(bySeverity).map((s) => {
+    const last = s.history[0];
+    return h("tr", { class: "click", tabindex: "0", onclick: () => go("review", s.id), onkeydown: (e) => { if (e.key === "Enter") go("review", s.id); } },
+      h("td", { class: "cell-t" }, h("b", { text: s.label }), h("span", { class: "mono", text: s.source || s.id })),
+      h("td", {}, h("span", { style: { display: "inline-flex", gap: "8px", alignItems: "center" } }, ecoBadge(s.ecosystem), s.ecosystem)),
+      h("td", {}, sevChip(s.worst)), h("td", {}, statusChip(s.status)),
+      h("td", {}, last ? h("span", { style: { display: "inline-flex", gap: "8px", alignItems: "center" } }, avatar(last.by, "sm"),
+        h("span", {}, h("b", { text: last.decision === "reject" ? "Rejected" : "Approved" }), h("div", { class: "faint", style: { fontSize: "12px" }, text: rel(last.at) }))) : h("span", { class: "faint", text: "—" })),
+      h("td", { style: { width: "28px" } }, icon("chevron", "i sm go")));
+  });
+}
+
+// =================================================================================================
+// History: decisions and, opt-in, tool calls the agents recorded as denied
+// =================================================================================================
+function pageHistory() {
+  const sub = location.hash.includes("/denials") ? "denials" : "decisions";
+  const S = ui.S;
+  const approvals = S.log.filter((e) => e.decision !== "reject"), rejections = S.log.filter((e) => e.decision === "reject");
+  const reviewers = new Set(S.log.map((e) => e.by));
+  const signedPct = S.log.length ? Math.round(100 * S.log.filter((e) => e.signed).length / S.log.length) : 0;
+  const deniedCount = ui.denials && ui.denials.status === "ready" ? ui.denials.items.length : null;
+  const kpis = h("section", { class: "grid kpis" },
+    kpi("Approvals", approvals.length, "decisions accepting changes", "good", "check", () => { ui.decision = "approve"; location.hash = "#/history"; renderPage(); }),
+    kpi("Rejections", rejections.length, "decisions refusing changes", rejections.length ? "crit" : "", "x", () => { ui.decision = "reject"; location.hash = "#/history"; renderPage(); }),
+    kpi("Reviewers", reviewers.size, "people who decided", "accent", "user", () => { ui.decision = "all"; location.hash = "#/history"; renderPage(); }),
+    kpi("Signed", `${signedPct}%`, "of decisions carry a signature", "", "key", () => { location.hash = "#/history"; }),
+    deniedCount !== null ? kpi("Agent denials", deniedCount, "tool calls stopped at runtime", "", "terminal", () => { location.hash = "#/history/denials"; }) : null);
+  if (!ui.denials) loadDenials();
+  const tabs = seg([{ value: "decisions", label: "Approvals & rejections", count: S.log.length, icon: "shieldok" },
+    { value: "denials", label: "Agent denials", count: deniedCount === null ? "…" : deniedCount, icon: "terminal" }], sub,
+    (v) => { location.hash = v === "denials" ? "#/history/denials" : "#/history"; }, { size: "lg", label: "History view" });
+  return [head("History", "Every approval and rejection, with who decided and why."), kpis, gap(20), tabs, gap(),
+    ...(sub === "denials" ? denialsView() : decisionsView())];
+}
+function filterLog() {
+  const q = ui.q.trim().toLowerCase();
+  return ui.S.log.filter((e) => (ui.decision === "all" || (ui.decision === "reject") === (e.decision === "reject")) && (!ui.reviewer || e.by === ui.reviewer)
+    && (!q || [e.by, e.note, ...(e.changes || []).map((c) => c.surface)].join("\n").toLowerCase().includes(q)));
+}
+function decisionsView() {
+  const S = ui.S, byReviewer = countBy(S.log, (e) => e.by), list = filterLog();
+  const approvals = S.log.filter((e) => e.decision !== "reject").length;
+  const tools = h("div", { class: "stack", style: { marginBottom: "16px" } },
+    h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" } },
+      seg([{ value: "all", label: "All", count: S.log.length }, { value: "approve", label: "Approved", count: approvals, icon: "check" }, { value: "reject", label: "Rejected", count: S.log.length - approvals, icon: "x" }],
+        ui.decision, (v) => { ui.decision = v; renderPage(); }, { label: "Decision" }),
+      searchBox(ui.q, (v) => { ui.q = v; const t = $("timeline"); if (t) t.replaceChildren(...timeline(filterLog())); }, "Search notes, people, surfaces…")),
+    Object.keys(byReviewer).length > 1 ? chips([{ value: "", label: "Everyone", count: S.log.length },
+      ...Object.keys(byReviewer).sort().map((r) => ({ value: r, label: shortName(r), badge: avatar(r, "sm"), count: byReviewer[r] }))], ui.reviewer, (v) => { ui.reviewer = v; renderPage(); }, "Reviewer") : null);
+  return [card("Decisions over the last 30 days", activityChart(S.log), "act"), gap(), tools,
+    h("div", { class: "card" }, h("div", { class: "card-b", id: "timeline" }, list.length ? timeline(list) : emptyState("No decisions", S.log.length ? "Nothing matches these filters." : "Approve or reject a change and it will appear here.", false)))];
+}
+function timeline(list) {
+  const out = []; let day = null;
+  for (const e of list) { const d = dayKey(e.at); if (d !== day) { out.push(h("div", { class: "day", text: d })); day = d; } out.push(decisionEvent(e)); }
+  return out;
+}
+function decisionEvent(e) {
+  const reject = e.decision === "reject", changes = e.changes || [];
+  return h("div", { class: "event" },
+    h("div", { class: `dot ${reject ? "bad" : "good"}` }, icon(reject ? "x" : "check", "i sm")),
+    h("div", { style: { minWidth: 0 } },
+      h("div", { class: "line1" }, avatar(e.by, "sm"), h("b", { text: `${shortName(e.by)} ${reject ? "rejected" : "approved"} ${plural(changes.length, "change")}` }),
+        signedChip(e.signed), h("span", { class: "when", text: rel(e.at), title: full(e.at) })),
+      e.note ? h("div", { class: "quote", text: e.note }) : null,
+      h("ul", {}, changes.slice(0, 8).map((c) => {
+        const s = find(c.surface);
+        return h("li", {}, h("span", { class: `chip ${reject ? "bad" : c.action === "removed" ? "neutral" : "good"} plain`, text: c.action }),
+          s ? ecoBadge(s.ecosystem) : null, h("button", { class: "link", type: "button", title: `Open ${c.surface}`, onclick: () => go("review", c.surface), text: s ? s.label : c.surface }));
+      }), changes.length > 8 ? h("li", { class: "muted", text: `and ${changes.length - 8} more` }) : null)));
+}
+// --- activity: stacked columns per day (approved / rejected), last 30 days
+function activityChart(log) {
+  const days = 30, today = new Date(); today.setHours(0, 0, 0, 0);
+  const buckets = Array.from({ length: days }, (_, i) => { const d = new Date(today); d.setDate(d.getDate() - (days - 1 - i)); return { d, a: 0, r: 0 }; });
+  for (const e of log) { const t = new Date(e.at); t.setHours(0, 0, 0, 0); const i = Math.round((t - buckets[0].d) / 86400e3); if (i >= 0 && i < days) e.decision === "reject" ? buckets[i].r++ : buckets[i].a++; }
+  if (ui.chartTables.has("act")) {
+    const rows = buckets.filter((b) => b.a || b.r);
+    if (!rows.length) return emptyState("No decisions in 30 days", "", false);
+    return h("table", { class: "data" }, h("thead", {}, h("tr", {}, h("th", { text: "Day" }), h("th", { class: "num", text: "Approved" }), h("th", { class: "num", text: "Rejected" }))),
+      h("tbody", {}, rows.map((b) => h("tr", {}, h("td", { text: b.d.toLocaleDateString() }), h("td", { class: "num", text: b.a }), h("td", { class: "num", text: b.r })))));
+  }
+  const max = Math.max(1, ...buckets.map((b) => b.a + b.r)), step = max <= 4 ? 1 : Math.ceil(max / 4), top = Math.ceil(max / step) * step;
+  const W = 720, H = 180, L = 30, B = 22, T = 8, plotW = W - L - 4, plotH = H - B - T, slot = plotW / days, colW = Math.min(24, Math.max(6, slot * 0.6));
+  const y = (v) => T + plotH - (v / top) * plotH;
+  const g = svg("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Approvals and rejections per day over the last 30 days" });
+  for (let v = 0; v <= top; v += step) { g.append(svg("line", { class: "grid-line", x1: L, x2: W - 4, y1: y(v), y2: y(v) })); g.append(svg("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, String(v))); }
+  buckets.forEach((b, i) => {
+    const x = L + i * slot + (slot - colW) / 2;
+    if ((days - 1 - i) % 7 === 0) g.append(svg("text", { x: x + colW / 2, y: H - 6, "text-anchor": "middle" }, b.d.toLocaleDateString(undefined, { month: "short", day: "numeric" })));
+    const total = b.a + b.r; if (!total) return;
+    const group = svg("g", {});
+    const aH = (b.a / top) * plotH, rH = (b.r / top) * plotH;
+    if (b.a) group.append(roundTop(x, y(b.a), colW, aH, b.r ? 0 : 4, "var(--good)"));
+    if (b.r) group.append(roundTop(x, y(total), colW, rH - (b.a ? 2 : 0), 4, "var(--crit)"));
+    group.append(svg("rect", { x: L + i * slot, y: T, width: slot, height: plotH, fill: "transparent" }));
+    hover(group, b.d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }), [["var(--good)", "Approved", String(b.a)], ["var(--crit)", "Rejected", String(b.r)]]);
+    g.append(group);
+  });
+  g.append(svg("line", { x1: L, x2: W - 4, y1: y(0), y2: y(0), stroke: "var(--line-strong)", "stroke-width": 1 }));
+  return h("div", {}, h("div", { class: "legend", style: { marginBottom: "8px" } },
+    h("span", {}, h("span", { class: "sw", style: { background: "var(--good)" } }), icon("check", "i xs"), "Approved"),
+    h("span", {}, h("span", { class: "sw", style: { background: "var(--crit)" } }), icon("x", "i xs"), "Rejected")), g);
+}
+function roundTop(x, yTop, w, hgt, r, fill) {
+  if (hgt <= 0) return svg("g", {});
+  r = Math.min(r, w / 2, hgt);
+  return svg("path", { d: `M${x},${yTop + hgt} L${x},${yTop + r} Q${x},${yTop} ${x + r},${yTop} L${x + w - r},${yTop} Q${x + w},${yTop} ${x + w},${yTop + r} L${x + w},${yTop + hgt} Z`, fill });
+}
+
+// --- runtime denials the agents recorded themselves
+function applyDenialFilters() {
+  const q = ui.denialQ.trim().toLowerCase();
+  return ui.denials.items.filter((d) => (!ui.denialSource || d.source === ui.denialSource) && (!ui.denialReason || d.reason === ui.denialReason)
+    && (!q || [d.tool, d.preview, d.project, d.reason].join("\n").toLowerCase().includes(q)));
+}
+function denialsView() {
+  const D = ui.denials;
+  if (!D) return [h("div", { class: "skeleton", style: { height: "220px" } })];
+  if (D.status === "off") return [h("div", { class: "card" }, h("div", { class: "card-b" },
+    h("h3", { style: { marginTop: "4px" }, text: "See the tool calls your agents were stopped from making" }),
+    h("p", { class: "muted" }, "Claude Code and GitHub Copilot already record every tool call you denied, or that a rule or auto mode blocked. agentdrift can show them here: the tool, a short redacted preview of the command or file, the reason, time and project. It reads your local session logs; nothing leaves this machine."),
+    h("p", {}, "Start the dashboard with ", h("code", { text: "agentdrift serve --agent-logs" }), " or set ", h("code", { text: "agent_logs: true" }), " in ", h("code", { text: ".agentdrift/config.yaml" }), ".")))];
+  if (D.status === "loading") return [h("div", { class: "card" }, h("div", { class: "card-b", style: { display: "flex", gap: "10px", alignItems: "center" } }, icon("refresh", "i spin"), "Reading Claude Code and Copilot session logs…"))];
+  if (D.status === "error") return [h("div", { class: "notice bad" }, icon("high"), h("div", { text: D.error }))];
+  const items = D.items, bySource = countBy(items, (d) => d.source), byReason = countBy(items, (d) => d.reason), list = applyDenialFilters();
+  const tools = h("div", { class: "stack", style: { marginBottom: "16px" } },
+    h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap" } },
+      searchBox(ui.denialQ, (v) => { ui.denialQ = v; const t = $("denial-list"); if (t) t.replaceChildren(...denialRows(applyDenialFilters())); }, "Search tool, command, project…", "dq"),
+      h("button", { class: "btn", type: "button", onclick: () => { ui.denials.status = "loading"; renderPage(); loadDenials(true); } }, icon("refresh", "i sm"), "Re-read logs")),
+    chips([{ value: "", label: "All agents", count: items.length }, ...Object.keys(bySource).sort().map((s) => ({ value: s, label: s, badge: ecoBadge(s), count: bySource[s] }))], ui.denialSource, (v) => { ui.denialSource = v; renderPage(); }, "Agent"),
+    chips([{ value: "", label: "Any reason" }, ...Object.keys(byReason).sort((a, b) => byReason[b] - byReason[a]).map((r) => ({ value: r, label: r, count: byReason[r] }))], ui.denialReason, (v) => { ui.denialReason = v; renderPage(); }, "Reason"));
+  return [h("section", { class: "grid two" }, card("Why calls were stopped", rankBars(Object.entries(byReason).sort((a, b) => b[1] - a[1]), (n) => { ui.denialReason = n; renderPage(); })),
+    card("Most-denied tools", rankBars(Object.entries(countBy(items, (d) => d.tool)).sort((a, b) => b[1] - a[1]).slice(0, 8), (n) => { ui.denialQ = n; renderPage(); }))), gap(), tools,
+    h("div", { class: "card" }, h("div", { class: "card-b", id: "denial-list" }, list.length ? denialRows(list) : emptyState("Nothing matches", "Try another filter.", false))),
+    h("p", { class: "faint", style: { fontSize: "12.5px" }, text: `Read ${D.loaded_at ? rel(D.loaded_at) : ""}. Previews are cut to 160 characters and values that look like secrets are masked (•••).` })];
+}
+function denialRows(list) {
+  const out = []; let day = null;
+  for (const d of list.slice(0, 300)) {
+    const k = dayKey(d.at); if (k !== day) { out.push(h("div", { class: "day", text: k })); day = k; }
+    const reasonCls = d.by_person ? "bad" : d.reason_code === "permission-rule" ? "high" : "neutral";
+    out.push(h("div", { class: "event" }, h("div", { class: `dot ${d.by_person ? "bad" : "neutral"}` }, icon("terminal", "i sm")),
+      h("div", { style: { minWidth: 0 } },
+        h("div", { class: "line1" }, ecoBadge(d.source === "GitHub Copilot" ? "GitHub Copilot" : "Claude Code"), h("b", { class: "mono", text: d.tool }),
+          h("span", { class: `chip ${reasonCls} plain`, text: d.reason }), h("span", { class: "when", text: rel(d.at), title: full(d.at) })),
+        d.preview ? h("code", { class: "preview mono", text: d.preview }) : null,
+        h("div", { class: "muted", style: { fontSize: "12.5px", marginTop: "4px", wordBreak: "break-all" }, text: d.project || "no folder open" }))));
+  }
+  if (list.length > 300) out.push(h("div", { class: "muted", style: { padding: "10px 0" }, text: `Showing the latest 300 of ${list.length}. Filter to narrow down.` }));
+  return out;
+}
+// one series, ranked: horizontal bars, value at the tip, rows filter the list below
+function rankBars(pairs, onPick) {
+  if (!pairs.length) return emptyState("No data", "", false);
+  const max = Math.max(...pairs.map((p) => p[1]));
+  return h("div", { class: "bars", style: { marginTop: "2px" } }, pairs.map(([name, n]) => h("button", { class: "bar-row action", type: "button", title: `Filter to ${name}`, onclick: () => onPick(name) },
+    h("span", { class: "name" }, h("span", { class: "mono", text: name, title: name })),
+    h("span", {}, hover(h("div", { class: "bar-track", style: { width: `${Math.max(3, 100 * n / max)}%` } }, h("div", { style: { flex: "1", background: "var(--series-1)", borderRadius: "0 4px 4px 0" } })), name, [["var(--series-1)", "Calls", String(n)]])),
+    h("span", { class: "tip", text: n }), go_())));
+}
+
+// =================================================================================================
+// Command palette (Ctrl/⌘ K) and keyboard sheet (?): opened by the person, never on their own
+// =================================================================================================
+const pal = { items: [], index: 0 };
+function openPalette() {
+  const input = h("input", { id: "pal-q", type: "text", placeholder: "Search surfaces, pages and actions…", autocomplete: "off", "aria-label": "Search", oninput: () => { pal.index = 0; renderPalette(input.value); } });
+  $("pal-in").replaceChildren(icon("search"), input, h("kbd", { text: "Esc" }));
+  $("pal-foot").replaceChildren(h("span", {}, h("kbd", { text: "↑" }), h("kbd", { text: "↓" }), "move"), h("span", {}, h("kbd", { text: "Enter" }), "open"), h("span", {}, h("kbd", { text: "Esc" }), "close"),
+    h("span", { style: { marginLeft: "auto" } }, h("kbd", { text: "?" }), "all shortcuts"));
+  pal.index = 0; renderPalette("");
+  $("palette").showModal(); input.focus();
+}
+function paletteEntries(q) {
+  q = q.trim().toLowerCase();
+  const m = (...t) => !q || t.join(" ").toLowerCase().includes(q);
+  const out = [];
+  const pages = PAGES.filter((p) => m(p.label, p.id)).map((p) => ({ group: "Pages", icon: p.id, title: p.label, sub: `Go to ${p.label.toLowerCase()}`, keys: [p.key], run: () => go(p.id) }));
+  const actions = [
+    { title: "Scan again", sub: "Re-read every agent surface", icon: "refresh", keys: ["R"], run: load },
+    { title: document.documentElement.dataset.theme === "dark" ? "Switch to light mode" : "Switch to dark mode", sub: "Theme", icon: document.documentElement.dataset.theme === "dark" ? "sun" : "moon", keys: [], run: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
+    { title: "Show agent denials", sub: "Tool calls Claude Code and Copilot recorded as denied", icon: "terminal", keys: [], run: () => { location.hash = "#/history/denials"; } },
+    { title: "Keyboard shortcuts", sub: "Everything you can do from the keyboard", icon: "keyboard", keys: ["?"], run: openKeys },
+  ].filter((a) => m(a.title, a.sub)).map((a) => ({ group: "Actions", ...a }));
+  const sfs = surfaces().filter((s) => m(s.label, s.id, s.source, s.ecosystem, s.status)).sort(bySeverity).slice(0, 40)
+    .map((s) => ({ group: "Surfaces", eco: s.ecosystem, title: s.label, sub: s.source || s.id, sev: s.worst, status: s.status, run: () => go("review", s.id) }));
+  return q ? [...sfs, ...pages, ...actions] : [...pages, ...actions, ...sfs.slice(0, 12)];
+}
+function renderPalette(q) {
+  pal.items = paletteEntries(q);
+  pal.index = Math.max(0, Math.min(pal.index, pal.items.length - 1));
+  const out = []; let group = null;
+  pal.items.forEach((it, i) => {
+    if (it.group !== group) { out.push(h("div", { class: "pal-group", text: it.group })); group = it.group; }
+    out.push(h("div", { class: "pal-item", role: "option", "aria-selected": String(i === pal.index), id: `pal-${i}`,
+      onmousemove: () => { if (pal.index !== i) { pal.index = i; highlightPalette(); } }, onclick: () => runPalette(i) },
+      it.eco ? h("span", { class: "ic", style: { background: "transparent" } }, ecoBadge(it.eco)) : h("span", { class: "ic" }, icon(it.icon, "i sm")),
+      h("div", { class: "t" }, h("b", { text: it.title }), h("span", { class: it.eco ? "mono" : "", text: it.sub })),
+      it.sev ? sevChip(it.sev) : null, it.status && it.status !== "approved" ? statusChip(it.status) : null,
+      (it.keys || []).map((k) => h("kbd", { text: k })), h("span", { class: "enter" }, icon("enter", "i xs"))));
+  });
+  $("pal-list").replaceChildren(...(out.length ? out : [h("div", { class: "empty", style: { padding: "30px" } }, "No matches")]));
+}
+function highlightPalette() {
+  document.querySelectorAll(".pal-item").forEach((el) => el.setAttribute("aria-selected", String(el.id === `pal-${pal.index}`)));
+  const el = $(`pal-${pal.index}`); if (el) el.scrollIntoView({ block: "nearest" });
+}
+function runPalette(i) { const it = pal.items[i]; if (!it) return; $("palette").close(); it.run(); }
+$("palette").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { pal.index = Math.min(pal.items.length - 1, pal.index + 1); highlightPalette(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { pal.index = Math.max(0, pal.index - 1); highlightPalette(); e.preventDefault(); }
+  else if (e.key === "Enter") { runPalette(pal.index); e.preventDefault(); }
+});
+$("palette").addEventListener("click", (e) => { if (e.target === $("palette")) $("palette").close(); });
+
+const SHORTCUTS = [
+  { group: "Navigate", items: [
+    { icon: "search", label: "Search and jump anywhere", keys: [MOD, "K"] },
+    { icon: "overview", label: "Overview", keys: ["1"] }, { icon: "review", label: "Review queue", keys: ["2"] },
+    { icon: "batch", label: "Batch review", keys: ["3"] }, { icon: "inventory", label: "Inventory", keys: ["4"] }, { icon: "history", label: "History", keys: ["5"] }] },
+  { group: "Review", items: [
+    { icon: "updown", label: "Next / previous change", keys: ["J", "K"] }, { icon: "filter", label: "Filter this page", keys: ["/"] },
+    { icon: "shieldok", label: "Approve a critical change", keys: ["Hold"], note: "press and hold the button" }] },
+  { group: "Everywhere", items: [
+    { icon: "refresh", label: "Scan again", keys: ["R"] }, { icon: "moon", label: "Light / dark", keys: ["T"] },
+    { icon: "keyboard", label: "This sheet", keys: ["?"] }, { icon: "esc", label: "Close", keys: ["Esc"] }] },
+];
+function openKeys() {
+  if ($("palette").open) $("palette").close();
+  $("keys-sheet").replaceChildren(
+    h("div", { class: "keys-head" },
+      h("span", { class: "badge" }, icon("keyboard")),
+      h("button", { class: "icon-btn sm close", type: "button", "aria-label": "Close", onclick: () => $("keys").close() }, icon("x", "i sm")),
+      h("h2", { text: "Keyboard shortcuts" }), h("p", {}, "Move through reviews without touching the mouse. Deciding still happens on the page, on purpose.")),
+    h("div", { class: "keys-body" }, SHORTCUTS.map((g) => [h("div", { class: "keys-group", text: g.group }),
+      g.items.map((it) => h("div", { class: "key-row" }, h("span", { class: "ic" }, icon(it.icon, "i sm")),
+        h("div", { class: "lbl" }, h("div", { text: it.label }), it.note ? h("div", { class: "faint", style: { fontSize: "12px" }, text: it.note }) : null),
+        h("span", { class: "keys" }, it.keys.map((k, i) => [i ? h("span", { text: k === "K" && it.keys[0] === MOD ? "" : "/" }) : null, h("kbd", { text: k })]))))])),
+    h("div", { class: "sheet-foot" }, h("span", {}, h("kbd", { text: MOD }), h("kbd", { text: "K" }), "opens the command palette"), h("span", { style: { marginLeft: "auto" } }, h("kbd", { text: "Esc" }), "close")));
+  $("keys").showModal();
+}
+$("keys").addEventListener("click", (e) => { if (e.target === $("keys")) $("keys").close(); });
+
+// =================================================================================================
+// Wiring
+// =================================================================================================
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("agentdrift-theme", t); } catch (_) {}
+  render();
+}
+try { const saved = localStorage.getItem("agentdrift-theme"); if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved; } catch (_) {}
+$("rescan").addEventListener("click", load);
+$("cmdk").addEventListener("click", openPalette);
+$("keys-btn").addEventListener("click", openKeys);
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) { e.preventDefault(); $("palette").open ? $("palette").close() : openPalette(); return; }
+  if ($("palette").open || $("keys").open) return;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[1-5]$/.test(e.key)) { go(PAGES[Number(e.key) - 1].id); e.preventDefault(); }
+  else if (e.key === "/") { const q = $("q") || $("dq"); if (q) { q.focus(); e.preventDefault(); } }
+  else if (e.key === "r" || e.key === "R") load();
+  else if (e.key === "t" || e.key === "T") setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  else if (e.key === "?") openKeys();
+  else if ((e.key === "j" || e.key === "k") && ui.route.page === "review") {
+    const list = pending().filter((s) => matches(s, { useStatus: false })); if (!list.length) return;
+    const i = list.findIndex((s) => s.id === ui.route.id);
+    go("review", list[e.key === "j" ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1)].id);
+  }
+});
+window.addEventListener("resize", () => placeThumbs());
+// Re-scan when the window regains focus (files may have been edited), but never while typing.
+window.addEventListener("focus", () => { const t = document.activeElement && document.activeElement.tagName; if (ui.S && t !== "TEXTAREA" && t !== "INPUT") load(); });
+setInterval(() => { if (ui.S) $("scanned").textContent = ui.loading ? "Scanning…" : `Scanned ${rel(ui.S.scanned_at)}`; }, 30000);
+parseRoute();
+render();
+load();
+</script>
+</body>
+</html>
