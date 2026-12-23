@@ -39,6 +39,15 @@ critical: 3  high: 2  medium: 1  low: 0  info: 0
 Drift needs review: 5 change(s) at or above 'high'.
 ```
 
+## Screenshots
+
+| | |
+|---|---|
+| <img src="docs/images/overview.png" alt="Overview: two changes need a decision, a drift radar and risk-graded counts"> **Overview:** what's waiting, graded by risk | <img src="docs/images/review.png" alt="Review queue: a Claude Code settings change gained the allow rule Bash(*) and bypassPermissions, both critical"> **Review:** every change explained, signed by the reviewer |
+| <img src="docs/images/history.png" alt="History: approvals, rejections, reviewers and 100% of decisions signed"> **History:** every decision, who made it, and that it's signed | <img src="docs/images/landing.png" alt="Landing page: Know the moment your agents drift"> **Landing page:** the audit trail for AI agents |
+
+The screenshots use the demo project in [examples/demo](examples/demo) and a made-up reviewer.
+
 ## Architecture
 
 <p align="center"><img src="docs/architecture.svg" alt="agentdrift architecture: on each machine, collectors scan agent config and logs and compare it with the approved baseline in .agentdrift/, where every decision is signed; the app and desktop agent bring changes to a person, who approves or rejects them; CI checks the same baseline; an optional self-hosted audit hub keeps an append-only, hash-chained audit trail in PostgreSQL, with audit views for owners, admins and read-only auditors" width="100%"></p>
