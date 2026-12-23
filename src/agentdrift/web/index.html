@@ -1348,9 +1348,14 @@ function signinShell(...sheetKids) {
   document.body.classList.add("signin");
   document.querySelector(".app").classList.add("hidden");
   const old = $("login"); if (old) old.remove();
+  // The logo goes back to the first sign-in screen (SIGNIN.home), except where there is nowhere to go back to.
+  const home = SIGNIN.home;
+  const brandKids = [h("img", { class: "logo", src: LOGO, alt: "" }), h("b", { text: "agentdrift" })];
+  const brand = home ? h("a", { class: "brand", href: "#/", "aria-label": "agentdrift: back to sign in" }, ...brandKids) : h("div", { class: "brand" }, ...brandKids);
+  if (home) brand.addEventListener("click", (e) => { e.preventDefault(); home(); });
   document.body.append(h("div", { class: "login", id: "login" },
     h("div", { class: "pitch on-stage" },
-      h("div", { class: "brand" }, h("img", { class: "logo", src: LOGO, alt: "" }), h("b", { text: "agentdrift" })),
+      brand,
       h("h1", {}, "Know the moment your agents ", h("span", { class: "shine", text: "drift" }), "."),
       h("p", { text: "Tools, prompts and permissions for Claude Code, GitHub Copilot, MCP servers, Microsoft 365 agents and Ollama, checked against what a person approved. Every decision is signed and kept on the record." }),
       h("div", { class: "feats" }, [["shieldok", "Human click-through approvals"], ["key", "SSH-signed decisions"], ["lock", "Append-only audit trail"], ["terminal", "Runtime denials, redacted"]]
@@ -1398,6 +1403,14 @@ window.addEventListener("hashchange", () => {
   const apply = () => { parseRoute(); ui.detailTab = "changes"; ENTER = true; render(); window.scrollTo({ top: 0 }); };
   if (document.startViewTransition && !REDUCED && MODE === "local") document.startViewTransition(apply); else apply();
   $("page").focus({ preventScroll: true });
+});
+// The logo is the way home. Already home (scrolled down, or on a bare "#/"): back to the top instead of doing nothing.
+document.querySelector(".topbar .brand").addEventListener("click", (e) => {
+  if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;  // let "open in new tab" work
+  if (ui.route.page !== "overview" || ui.route.id) return;
+  e.preventDefault();
+  if (location.hash !== "#/overview") history.replaceState(null, "", "#/overview");
+  window.scrollTo({ top: 0, behavior: REDUCED ? "auto" : "smooth" });
 });
 
 // ---------------------------------------------------------------- data helpers
@@ -2210,6 +2223,7 @@ const HubApp = (() => {
     const signup = !org || org.signup !== false;
     const mode = !signup ? "signin" : org && !org.exists ? "create" : (SIGNIN.mode || "signin");
     const done = (hash) => { hs.cache = {}; leaveSignin(); location.hash = hash; ENTER = true; boot(); };
+    SIGNIN.home = () => { SIGNIN.mode = "signin"; login(); };
     const tabs = authTabs(mode, (v) => { SIGNIN.mode = v; login(); }, { signup });
     if (mode === "create") {
       const form = createOrgForm({ submit: async (body) => {
@@ -2771,6 +2785,7 @@ function newPasswordSheet(who, submit) {
   const go_ = async () => { err.textContent = ""; busy(btn, true); const r = await submit(a.input.value, b.input.value); if (!r.ok) { err.textContent = r.error; busy(btn, false); } };
   btn.addEventListener("click", go_);
   b.input.addEventListener("keydown", (e) => { if (e.key === "Enter") go_(); });
+  SIGNIN.home = null;  // a one-time password must be replaced first: nowhere to go back to
   signinShell(h("h2", { text: "Choose your password" }),
     h("p", {}, `Welcome${who ? `, ${shortName(who)}` : ""}. You signed in with a one-time password. Choose your own to carry on: at least 12 characters, not your email name.`),
     h("label", { class: "lbl", text: "New password" }), a.el, meter, h("label", { class: "lbl", text: "Again" }), b.el,
@@ -2811,9 +2826,10 @@ function authTabs(mode, onChange, { signup = true } = {}) {
   if (!signup) return null;
   return h("div", { class: "auth-tabs" }, seg([{ value: "signin", label: "Sign in", icon: "key" }, { value: "create", label: "Create an organisation", icon: "sparkles" }], mode, onChange, { size: "lg", label: "Sign in or create" }));
 }
-const SIGNIN = { mode: "signin", standalone: "use", hub: "", note: "" };
+const SIGNIN = { mode: "signin", standalone: "use", hub: "", note: "", home: null };
 async function showSignIn(message = "") {
   const { data: s } = await api("/api/session");
+  SIGNIN.home = () => { Object.assign(SIGNIN, { mode: "signin", standalone: "use", hub: "", note: "" }); showSignIn(); };
   const signIn = async (body) => {
     const { ok, data } = await api("/api/signin", body);
     if (!ok) return { ok: false, error: data.error || "Sign-in failed", data };
