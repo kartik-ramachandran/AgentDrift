@@ -15,12 +15,13 @@
  └──────────────────────────────┘                   └──────────────────────────────┘
 ```
 
-**One app, with sign-in.** Everyone uses the same app, `agentdrift serve`, and what it shows depends on who signs in:
+**One organisation, one app, one sign-in.** The hub holds the organisation and its people. Everyone uses the same app, `agentdrift serve`, and signs in with a **username and password**; their **group** decides what they get:
 
-- **Continue as yourself:** this machine's view. Review changes, then approve or reject them next to the files.
-- **Admin or auditor** (hub token): the fleet view, fetched from this hub through the local app. Auditors read everything; admins also get People & access and the Admin log.
+- **User:** this machine's view. Review changes, then approve or reject them next to the files.
+- **Admin:** the fleet view, fetched from this hub through the local app, plus People & access (admins and users), machine tokens, the admin log and the app's **Settings**.
+- **Owner:** everything an admin can do, plus the **owner list** and the organisation itself.
 
-The hub also serves the same app at its own address, for people signing in through single sign-on without the local app; there, a user sees only the machines they own.
+The hub address is one of those settings: owners and admins set it in the app, and people in the user group never type or change it. The hub also serves the same app at its own address; there, a user sees only the machines they own.
 
 The hub **audits; it does not approve**. Approvals stay where they are today: in each repository's `.agentdrift/` baseline, reviewed through git and CODEOWNERS. The hub shows those approvals and rejections next to everything else.
 
@@ -35,18 +36,24 @@ The hub **audits; it does not approve**. Approvals stay where they are today: in
 | **Agent denials** | Claude Code and Copilot session logs (`--agent-logs`) | Tool, redacted preview of up to 160 characters, reason, time and project. Never conversation text. |
 | **Reports** | every ingest | When each machine reported, and how much. |
 
-## Roles
+## The organisation and its groups
 
-| Role | For | Sees | Can do |
+One hub is one organisation. Whoever creates it becomes its first **owner**.
+
+| Group | For | Sees | Can do |
 |---|---|---|---|
-| **user** | each developer | only the machines they **own** | read |
-| **auditor** | security or compliance | the whole fleet, including the Integrity page | read |
-| **admin** | the platform team | the whole fleet, plus **People & access** and the **Admin log** | issue and revoke tokens, set machine owners |
-| worker | the reporter on each machine | — | send reports |
+| **owner** | whoever runs agentdrift for the organisation | the whole fleet | everything an admin can, plus add, change or remove **owners**, and rename the organisation |
+| **admin** | the platform or security team | the whole fleet, **People & access**, the **Admin log**, **Settings** | add and manage admins and users, reset passwords, disable accounts, machine tokens and owners, the app's hub address |
+| **user** | each developer | in the app: their own machine; on the hub: only the machines they **own** | review and decide on their own machine |
+| worker (a token) | the reporter on each machine | — | send reports |
 
-- **How ownership works:** a machine belongs to the email on the worker token an admin issued for it. When that person signs in to the hub, they see that machine. Admins can reassign a machine on the People & access page. A report can't change its own machine's owner.
+- **Creating the organisation:** when the hub starts without one, it prints a one-time **setup code** on its console. Open the hub, enter the code, the organisation's name and your own account: you are its first owner. Or run `agentdrift-fleet hub org create --name Acme --owner olive --email olive@acme.com`, which prints a one-time password.
+- **Adding people:** owners and admins add people on People & access (or `hub account create --username jane --group user --email jane@acme.com`). Each new account, and each password reset, gets a **one-time password** shown once; the person chooses their own at the first sign-in.
+- **Passwords:** at least 12 characters, not containing the username, stored as salted scrypt hashes. Five wrong attempts lock the account for 15 minutes. Resetting or disabling an account ends its sessions. There is always at least one owner, and nobody can disable themselves.
+- **How ownership works:** a machine belongs to the email on the worker token an admin issued for it. A user-group member whose account has that email sees it on the hub. Admins can reassign a machine on People & access. A report can't change its own machine's owner.
 - **Scoping is enforced in the database queries,** not just in the UI. A user who asks for another person's machine or change gets 404.
-- **Every admin action is recorded:** creating a token, revoking one, or changing an owner. The admin log is append-only.
+- **Every action is recorded** in the append-only admin log: the organisation's creation and renaming, accounts created, reset, regrouped, disabled or enabled, tokens created or revoked, owners changed.
+- **Personal tokens from earlier versions** (`user`, `auditor`, `admin`) still sign in until revoked; People & access lists them separately.
 
 ## Audit trail integrity
 
@@ -59,14 +66,17 @@ The hub **audits; it does not approve**. Approvals stay where they are today: in
 ```powershell
 pip install -e . -e ./fleet               # from the repository root
 $env:AGENTDRIFT_HUB_DB = "sqlite:///$HOME/agentdrift-hub.db"   # or postgresql://user@host/agentdrift
-agentdrift-fleet hub token create --name "Ada Admin" --role admin --email ada@example.com   # sign-in token for the UI
-agentdrift-fleet hub token create --name $env:COMPUTERNAME --role worker --email dev@example.com   # dev@ owns this machine
-agentdrift-fleet hub serve                                       # http://127.0.0.1:8780
+agentdrift-fleet hub serve                                       # http://127.0.0.1:8780, prints a setup code
+# open http://127.0.0.1:8780, enter the setup code and create the organisation (you are its owner),
+# then on People & access add admins and users, and a machine token for each machine
 
 # on each machine (prompts for the worker token, stores it owner-only)
 agentdrift-fleet worker enroll --hub http://127.0.0.1:8780 --root C:\Code --agent-logs
 agentdrift-fleet worker run --once
 agentdrift-fleet worker schedule --apply                         # Windows Task Scheduler, every 15 min
+
+# then open the app on that machine (agentdrift serve) once as an owner or admin and connect it
+# to the hub; from then on everyone there signs in with their username and password
 ```
 
 `agentdrift-fleet worker preview` prints exactly what the next report would send, without sending it.
@@ -76,7 +86,7 @@ agentdrift-fleet worker schedule --apply                         # Windows Task 
 - **Database:** PostgreSQL. The hub uses `psycopg` 3 (`pip install "agentdrift-fleet[postgres]"`) or `psycopg2` if that's what is installed. Give the hub's database role `INSERT` and `SELECT` on the audit tables. It never needs `UPDATE` or `DELETE` there; `current_state`, `machines`, `tokens` and `chain_head` do need updates.
 - **Run it:** use [deploy/Dockerfile](deploy/Dockerfile) or [deploy/docker-compose.yml](deploy/docker-compose.yml). Terminate TLS in front of it with a reverse proxy or platform ingress (for example Azure Container Apps), and start it with `--secure-cookies`.
 - **Sign-in:**
-  - **Personal tokens** (default `--auth token`): `user`, `auditor` and `admin` tokens give a session cookie that is HttpOnly, SameSite=Strict and lasts 12 hours. Admins create tokens on the People & access page, or with `hub token create`.
+  - **Username and password** (default `--auth token`): accounts in the owner, admin and user groups, as above. A session cookie follows: HttpOnly, SameSite=Strict, 12 hours, Secure with `--secure-cookies`. The local app only sends passwords to a hub over HTTPS (plain HTTP is accepted for a hub on the same machine).
   - **Single sign-on:** `--auth proxy --admins a@x.com,b@x.com --auditors c@x.com` behind something that authenticates people and sets an identity header, for example Azure App Service / Container Apps authentication with `X-MS-CLIENT-PRINCIPAL-NAME`. Listed emails get admin or auditor; everyone else is a user who sees their own machines. Only do this where the proxy strips that header from incoming requests.
 - **Workers:**
   - **One token per machine.** A worker token is bound to the first machine that uses it, so a leaked token can't report on behalf of other machines.

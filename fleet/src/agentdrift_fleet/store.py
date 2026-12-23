@@ -23,6 +23,12 @@ _COMMON = """
 CREATE TABLE IF NOT EXISTS tokens (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL, revoked_at TEXT, machine_id TEXT);
+CREATE TABLE IF NOT EXISTS org (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS accounts (
+  username TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT, grp TEXT NOT NULL, pass_hash TEXT NOT NULL,
+  must_change INTEGER NOT NULL DEFAULT 1, failed INTEGER NOT NULL DEFAULT 0, locked_until TEXT,
+  created_at TEXT NOT NULL, disabled_at TEXT, last_login TEXT, password_changed_at TEXT);
 CREATE TABLE IF NOT EXISTS machines (
   id TEXT PRIMARY KEY, hostname TEXT, os TEXT, identity TEXT, version TEXT,
   first_seen TEXT, last_seen TEXT, last_collected TEXT);

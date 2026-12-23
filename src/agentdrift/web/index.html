@@ -137,7 +137,7 @@ nav.menu kbd { display: none; }
 .me .sig { display: flex; gap: 4px; align-items: center; font-size: 11px; font-weight: 650; color: var(--mint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar.solid .me .sig { color: var(--good-ink); }
 .me .sig.off { color: #ffb68f; } .topbar.solid .me .sig.off { color: var(--high-ink); }
-.me .sig.role-admin { color: #ffb4ab; } .topbar.solid .me .sig.role-admin { color: var(--crit-ink); }
+.me .sig.role-admin, .me .sig.role-owner { color: #ffb4ab; } .topbar.solid .me .sig.role-admin, .topbar.solid .me .sig.role-owner { color: var(--crit-ink); }
 .me .sig.role-auditor { color: var(--lav); } .topbar.solid .me .sig.role-auditor { color: var(--accent); }
 .me .icon-btn { border: 0; background: none; width: 30px; height: 30px; }
 .main { min-width: 0; flex: 1; display: flex; flex-direction: column; }
@@ -179,7 +179,7 @@ main.page:focus { box-shadow: none !important; }
 .hold.done .fill { transform: scaleX(1); }
 
 /* segmented control with a sliding thumb */
-.seg { position: relative; display: inline-flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+.seg { justify-self: start; position: relative; display: inline-flex; gap: 2px; padding: 4px; border-radius: 14px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
 .seg .thumb { position: absolute; top: 4px; bottom: 4px; left: 4px; width: 0; border-radius: 10px; background: var(--panel); box-shadow: 0 2px 6px rgba(11,10,31,.1), 0 0 0 1px var(--line); transition: left .45s var(--spring), width .45s var(--spring); z-index: 0; }
 :root[data-theme="dark"] .seg .thumb { background: var(--panel-3); }
 .seg button { position: relative; z-index: 1; border: 0; background: none; padding: 5px 12px; border-radius: 10px; cursor: pointer; color: var(--muted); font-weight: 650; font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; transition: color .2s; }
@@ -626,6 +626,25 @@ dialog.palette { margin-top: 12vh; }
 .brief-foot { display: flex; gap: 8px; align-items: center; color: var(--faint); font-size: 12px; padding-top: 12px; border-top: 1px dashed var(--line); flex-wrap: wrap; }
 @media (max-width: 760px) { .brief-row, .drafts { grid-template-columns: 1fr; gap: 6px; } }
 
+
+/* sign-in fields */
+.pw { position: relative; }
+.pw input { padding-right: 46px !important; }
+.pw .peek { position: absolute; right: 6px; top: 50%; translate: 0 -50%; border: 0; background: none; }
+.btn.wide { width: 100%; margin-top: 10px; padding: 12px 16px; }
+.hub-line { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 16px; color: var(--faint); font-size: 12px; }
+.hub-line b { color: var(--muted); font-weight: 650; }
+.pw-meter { height: 4px; margin-top: 8px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
+.pw-meter i { display: block; height: 100%; width: 0; border-radius: 4px; transition: width .35s var(--spring), background .2s; }
+.pw-meter[data-score="1"] i { width: 25%; background: var(--crit); } .pw-meter[data-score="2"] i { width: 50%; background: var(--high); }
+.pw-meter[data-score="3"] i { width: 75%; background: var(--med); } .pw-meter[data-score="4"] i { width: 100%; background: var(--good); }
+.form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.form-row .input { flex: 1 1 220px; }
+.form-row.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .form-row.two { grid-template-columns: 1fr; } }
+.select { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 6px 10px; font-weight: 600; cursor: pointer; }
+.select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
+
 @media (max-width: 1320px) {
   nav.menu a:not([aria-current="page"]) .lbl-t { display: none; }
   nav.menu a:not([aria-current="page"]) { padding: 7px 11px; }
@@ -700,6 +719,7 @@ const HOST = document.querySelector('meta[name="agentdrift-mode"]').content === 
 // this machine's user -> local view; a hub admin or auditor -> the fleet view, relayed by this app.
 let MODE = HOST;
 let HUB_URL = null;  // the hub this local app relays to, when an admin or auditor signed in
+let SESSION = null;  // who signed in to this app (local host): username, group, hub
 const SEV = ["info", "low", "medium", "high", "critical"];
 const rank = (s) => (s ? SEV.indexOf(s) : -1);
 const ECO = {
@@ -792,6 +812,8 @@ const ICONS = {
   clock: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z", "M12 6v6l4 2"], eye: ["M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"],
   edit: ["M12 20h9", "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"], plus: ["M12 5v14", "M5 12h14"], minus: ["M5 12h14"],
   logout: ["M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "m16 17 5-5-5-5", "M21 12H9"],
+  settings: ["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"],
+  globe: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z", "M2 12h20", "M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"],
 };
 function icon(name, cls = "i") {
   return svg("svg", { class: cls, viewBox: "0 0 24 24", "aria-hidden": "true" }, ...(ICONS[name] || []).map((d) => svg("path", { d })));
@@ -1199,7 +1221,7 @@ function renderChrome() {
     KICKER = `${S.include_user ? "This machine" : "Project"} · ${S.project || S.root}`;
     setScanned(ui.loading ? "· scanning…" : `· scanned ${rel(S.scanned_at)}`);
     $("me").replaceChildren(meChip(S.identity, S.signing.key ? [icon("key", "i xs"), S.signing.verifying ? "Signing · verified" : "Signing decisions"] : [icon("key", "i xs"), "Not signing"],
-      S.signing.key ? "" : "off", `${S.identity}\nWindows account: ${S.account}${S.signing.fingerprint ? `\nKey ${S.signing.fingerprint}` : ""}`, signOut));
+      S.signing.key ? "" : "off", `${SESSION && SESSION.username ? `Signed in as ${SESSION.username} (user group)\n` : ""}Decisions recorded as ${S.identity}\nWindows account: ${S.account}${S.signing.fingerprint ? `\nKey ${S.signing.fingerprint}` : ""}`, signOut));
   }
   barControls("Search surfaces, pages, actions…", "Scan again  (R)", ui.loading);
 }
@@ -1930,6 +1952,7 @@ $("keys").addEventListener("click", (e) => { if (e.target === $("keys")) $("keys
 // on changes stays in the local app, next to the files.
 // =================================================================================================
 const SEG_ = seg, AVATAR_ = avatar;
+window.__api = (path, body) => api(path, body);  // this app's own API (settings), from inside the hub view
 const HubApp = (() => {
   const seg = (o, v, c, label) => SEG_(o, v, c, { label });
   const avatar = (n, size = "sm") => AVATAR_(n, size);
@@ -1939,15 +1962,16 @@ const HubApp = (() => {
   const SEV_COLOR = { critical: "var(--crit)", high: "var(--high)", medium: "var(--med)", low: "var(--low)", info: "var(--info)" };
   const CHANGE = { modified: "Modified", added: "Added", removed: "Removed", first_seen: "First report" };
   const ALL = { overview: ["Overview", "My overview"], timeline: ["Timeline", "My changes"], machines: ["Machines", "My machines"], denials: ["Agent denials", "My denials"],
-    decisions: ["Decisions", "Decisions"], integrity: ["Integrity"], people: ["People & access"], adminlog: ["Admin log"] };
-  const ROLE_LABEL = { user: "Your machines", auditor: "Auditor", admin: "Admin" };
+    decisions: ["Decisions", "Decisions"], integrity: ["Integrity"], people: ["People & access"], adminlog: ["Admin log"], settings: ["Settings"] };
+  const ROLE_LABEL = { user: "User", auditor: "Auditor", admin: "Admin", owner: "Owner" };
+  const manages = () => hs.role === "owner" || hs.role === "admin";
   const hs = { me: null, role: "user", email: null, cache: {}, f: { q: "", severity: "", eco: "", change: "", days: 7, first: false, machine: "" },
     dq: "", dsource: "", dreason: "", view: "after", tables: new Set(), newRole: "user", created: null, t: 0 };
-  const seesAll = () => hs.role === "admin" || hs.role === "auditor";
+  const seesAll = () => hs.role === "owner" || hs.role === "admin" || hs.role === "auditor";
   const sinceISO = (days) => new Date(Date.now() - days * 86400e3).toISOString();
 
   function pagesFor(role) {
-    const ids = role === "admin" ? ["overview", "timeline", "machines", "denials", "decisions", "integrity", "people", "adminlog"]
+    const ids = role === "admin" || role === "owner" ? ["overview", "timeline", "machines", "denials", "decisions", "integrity", "people", "adminlog", ...(HOST === "local" ? ["settings"] : [])]
       : role === "auditor" ? ["overview", "timeline", "machines", "denials", "decisions", "integrity"] : ["overview", "timeline", "machines", "denials", "decisions"];
     return ids.map((id, i) => ({ id, label: role === "user" && ALL[id][1] ? ALL[id][1] : ALL[id][0], key: i < 9 ? String(i + 1) : "" }));
   }
@@ -1958,26 +1982,62 @@ const HubApp = (() => {
     const opts = { credentials: "same-origin", headers: { "X-Agentdrift": "1", "X-Agentdrift-Token": TOKEN } };
     if (body !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
     const res = await fetch(url, opts); let data = {}; try { data = await res.json(); } catch (_) {}
-    if (res.status === 401 && path !== "/auth/login") { hs.me = null; HOST === "local" ? showSignIn(data.error) : login(); throw new Error("signed out"); }
+    if (res.status === 401 && !path.startsWith("/auth/")) { hs.me = null; HOST === "local" ? showSignIn(data.error) : login(); throw new Error("signed out"); }
     if (!res.ok) throw new Error(data.error || res.statusText);
     return data;
   }
   async function get(path) { return (hs.cache[path] ||= await api(path)); }
 
   // ---------------------------------------------------------------- sign in (personal token, or SSO via the proxy)
-  function login(error = "") {
-    const input = h("input", { type: "password", placeholder: "Personal token", autocomplete: "off", "aria-label": "Personal token" });
+  function setupOrg() {
+    const f = (ph, type = "text", ac = "off") => h("input", { type, placeholder: ph, "aria-label": ph, autocomplete: ac, autocapitalize: "none", spellcheck: "false" });
+    const code = f("Setup code, e.g. 1A2B-3C4D-5E6F"), org = f("Organisation name"), name = f("Your full name", "text", "name"), user = f("Username", "text", "username"), mail = f("Work email", "email", "email");
+    const a = passwordField("Password", "new-password", "Password"), b = passwordField("Password again", "new-password", "Repeat the password");
+    const err = h("div", { class: "error", role: "alert" });
+    const btn = h("button", { class: "btn primary wide", type: "button" }, "Create organisation", icon("arrow", "i sm arrow"));
+    btn.addEventListener("click", async () => {
+      err.textContent = ""; busy(btn, true);
+      try {
+        await api("/auth/setup", { code: code.value, org: org.value, name: name.value, username: user.value, email: mail.value, password: a.input.value, confirm: b.input.value });
+        hs.cache = {}; leaveSignin(); location.hash = "#/people"; ENTER = true; boot();
+      } catch (e) { err.textContent = e.message; busy(btn, false); }
+    });
+    signinShell(h("h2", { text: "Create your organisation" }),
+      h("p", {}, "This hub is new. You become its first owner: you can add admins and users, and other owners. The setup code is printed on the hub's console when it starts."),
+      h("label", { class: "lbl", text: "Setup code" }), code, h("label", { class: "lbl", text: "Organisation" }), org,
+      h("div", { class: "form-row two" }, h("div", {}, h("label", { class: "lbl", text: "Your name" }), name), h("div", {}, h("label", { class: "lbl", text: "Email" }), mail)),
+      h("label", { class: "lbl", text: "Username" }), user,
+      h("div", { class: "form-row two" }, h("div", {}, h("label", { class: "lbl", text: "Password" }), a.el), h("div", {}, h("label", { class: "lbl", text: "Again" }), b.el)),
+      h("div", { style: { height: "12px" } }), err, btn);
+    code.focus();
+  }
+  async function login(error = "") {
+    let org = null;
+    try { org = await (await fetch("/api/v1/org", { credentials: "same-origin" })).json(); } catch (_) { org = null; }
+    if (org && !org.exists) return setupOrg();
+    const user = h("input", { type: "text", placeholder: "Username", autocomplete: "username", "aria-label": "Username", autocapitalize: "none", spellcheck: "false" });
+    const pw = passwordField("Password", "current-password", "Password");
     const err = h("div", { class: "error", role: "alert", text: error });
+    const done = () => { hs.cache = {}; leaveSignin(); location.hash = "#/overview"; ENTER = true; boot(); };
+    const btn = h("button", { class: "btn primary wide", type: "button" }, "Sign in", icon("arrow", "i sm arrow"));
     const submit = async () => {
-      try { await api("/auth/login", { token: input.value.trim() }); hs.cache = {}; leaveSignin(); location.hash = "#/overview"; ENTER = true; boot(); }
-      catch (e) { err.textContent = e.message; }
+      err.textContent = ""; busy(btn, true);
+      try {
+        const me = await api("/auth/login", { username: user.value.trim(), password: pw.input.value });
+        if (!me.must_change) return done();
+        newPasswordSheet(me.who, async (n, c) => {
+          if (n !== c) return { ok: false, error: "The two passwords are not the same." };
+          try { await api("/auth/password", { new: n }); done(); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+        });
+      } catch (e) { err.textContent = e.message; busy(btn, false); pw.input.select(); }
     };
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
-    signinShell(h("h2", { text: "Sign in to the hub" }),
-      h("p", {}, "Use the personal token your admin gave you. People see their own machines; auditors and admins see the whole fleet."),
-      h("label", { class: "lbl", text: "Token" }), input, h("div", { style: { height: "10px" } }), err,
-      h("button", { class: "btn primary", type: "button", style: { width: "100%", marginTop: "10px", padding: "12px 16px" }, onclick: submit }, icon("key", "i sm"), "Sign in", icon("arrow", "i sm arrow")));
-    input.focus();
+    btn.addEventListener("click", submit);
+    [user, pw.input].forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); }));
+    signinShell(h("h2", { text: org && org.name ? `Sign in to ${org.name}` : "Sign in to the hub" }),
+      h("p", {}, "Use the username and password your admin gave you. Users see the machines they own; admins and owners see the whole fleet."),
+      h("label", { class: "lbl", text: "Username" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
+      h("div", { style: { height: "12px" } }), err, btn);
+    user.focus();
   }
 
   // ---------------------------------------------------------------- chrome: same shell as the local app
@@ -1985,29 +2045,33 @@ const HubApp = (() => {
     const on = (id) => ui.route.page === id || (id === "timeline" && ui.route.page === "event") || (id === "machines" && ui.route.page === "machine");
     navLinks(PAGES.map((pg) => ({ id: pg.id, label: pg.label, key: pg.key, current: on(pg.id) })));
     KICKER = `Fleet hub · ${HUB_URL ? new URL(HUB_URL).host : location.host}`;
-    setScanned(seesAll() ? "· read-only audit" : "· your machines");
+    setScanned(manages() ? `· ${(ROLE_LABEL[hs.role] || hs.role).toLowerCase()}` : seesAll() ? "· read-only audit" : "· your machines");
     $("me").replaceChildren(meChip(hs.me || "?", [icon("shieldok", "i xs"), ROLE_LABEL[hs.role] || hs.role], `role-${hs.role}`, `${hs.me || ""}${hs.email ? `\n${hs.email}` : ""}`,
       async () => { if (HOST === "local") return signOut(); await api("/auth/logout", {}); location.reload(); }));
     barControls("Jump to a page or action…", "Reload data  (R)");
   }
+  let renderSeq = 0;
   async function render() {
+    const seq = ++renderSeq;  // a newer render (another click, a route change) wins over this one
     chrome();
     const page = $("page");
     if (!page.firstChild || ENTER) page.replaceChildren(skeleton());
     try {
       const fn = { overview: pageOverview, timeline: pageTimeline, event: pageEvent, machines: pageMachines, machine: pageMachine, denials: pageDenials,
-        decisions: pageDecisions, integrity: pageIntegrity, people: pagePeople, adminlog: pageAdminLog }[ui.route.page] || pageOverview;
+        decisions: pageDecisions, integrity: pageIntegrity, people: pagePeople, adminlog: pageAdminLog, settings: pageSettings }[ui.route.page] || pageOverview;
       const content = await fn();
+      if (seq !== renderSeq) return;
       page.replaceChildren(entrance(h("div", {}, ...[].concat(content))));
       fitStage();
       requestAnimationFrame(() => placeThumbs(page));
-    } catch (e) { if (e.message !== "signed out") page.replaceChildren(h("div", { class: "notice bad" }, icon("high"), h("div", { text: e.message }))); }
+    } catch (e) { if (seq === renderSeq && e.message !== "signed out") page.replaceChildren(h("div", { class: "notice bad" }, icon("high"), h("div", { text: e.message }))); }
   }
   function reload() { hs.cache = {}; render(); }
   async function boot() {
     const me = await api("/api/v1/me").catch(() => ({}));
     if (!me.who) return login();
-    hs.me = me.who; hs.role = me.role || "user"; hs.email = me.email;
+    if (me.must_change && HOST === "hub") return login();
+    hs.me = me.who; hs.role = me.role || "user"; hs.email = me.email; hs.username = me.username;
     PAGES = pagesFor(hs.role);
     leaveSignin();
     parseRoute(); render();
@@ -2241,56 +2305,131 @@ const HubApp = (() => {
   // ---------------------------------------------------------------- admin: people & access, admin log
   async function pagePeople() {
     const d = await api("/api/v1/admin/people");
-    const people = d.tokens.filter((t) => t.role !== "worker"), workers = d.tokens.filter((t) => t.role === "worker");
-    const role = hs.newRole;
-    const name = h("input", { type: "text", placeholder: role === "worker" ? "Machine name, e.g. LAPTOP-123" : "Full name", "aria-label": "Name" });
-    const email = h("input", { type: "email", placeholder: role === "worker" ? "Owner's email (who sees this machine)" : "Work email", "aria-label": "Email" });
+    const accounts = d.accounts || [], workers = d.tokens.filter((t) => t.role === "worker"), legacy = d.tokens.filter((t) => t.role !== "worker" && !t.revoked_at);
+    const owner = hs.role === "owner";
+    const GROUP_NAME = { owner: "Owner", admin: "Admin", user: "User" };
+    const grantable = owner ? ["owner", "admin", "user"] : ["admin", "user"];  // only owners touch the owner list
+    const group = grantable.includes(hs.newGroup) ? hs.newGroup : "user";
+    const GROUP_HELP = { user: "Reviews and decides on their own machine's agent changes. On the hub, sees only the machines they own (matched by email).",
+      admin: "The whole fleet, People & access for admins and users, machine tokens and this app's settings. Every action is logged.",
+      owner: "Everything an admin can do, plus the owner list and the organisation. Keep at least two owners." };
+    const field = (ph, type = "text", extra = {}) => h("input", { type, placeholder: ph, "aria-label": ph, autocapitalize: "none", spellcheck: "false", ...extra });
+    const uname = field("Username, e.g. jane or jane@company.com"), fname = field("Full name"), mail = field("Work email", "email");
     const err = h("div", { class: "error", role: "alert" });
-    const createBtn = h("button", { class: "btn primary", type: "button", onclick: async () => {
-      err.textContent = "";
-      try { hs.created = await api("/api/v1/admin/tokens", { role, name: name.value, email: email.value }); hs.cache = {}; render(); } catch (e) { err.textContent = e.message; } } }, icon("plus", "i sm"), "Create token");
-    const help = { user: "Sees only the machines they own.", auditor: "Reads the whole fleet. Cannot change anything.", admin: "Everything, plus this page. Every admin action is logged.",
-      worker: "A machine's reporter. The email sets the machine's owner." }[role];
-    const createCard = card("Create a token", h("div", { style: { display: "grid", gap: "12px" } },
-      seg([{ value: "user", label: "Person" }, { value: "auditor", label: "Auditor" }, { value: "admin", label: "Admin" }, { value: "worker", label: "Machine" }], role, (v) => { hs.newRole = v; render(); }, "Role"),
-      h("div", { class: "muted", text: help }),
-      h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap" } }, h("div", { class: "input", style: { flex: "1 1 220px" } }, name), h("div", { class: "input", style: { flex: "1 1 220px" } }, email), createBtn), err,
-      hs.created ? reveal(hs.created) : null));
-    const revokeBtn = (t) => {
-      if (t.revoked_at) return h("span", { class: "chip neutral plain", text: `revoked ${rel(t.revoked_at)}` });
-      const b = h("button", { class: "btn sm", type: "button" }, icon("x", "i xs"), "Revoke");
+    const add = h("button", { class: "btn primary", type: "button" }, icon("plus", "i sm"), "Add person");
+    add.addEventListener("click", async () => {
+      err.textContent = ""; busy(add, true);
+      try { hs.created = { kind: "account", ...(await api("/api/v1/admin/accounts", { username: uname.value, name: fname.value, email: mail.value, group })) }; hs.cache = {}; render(); }
+      catch (e) { err.textContent = e.message; busy(add, false); }
+    });
+    const addCard = card("Add a person", h("div", { style: { display: "grid", gap: "12px" } },
+      seg(grantable.slice().reverse().map((g) => ({ value: g, label: GROUP_NAME[g] })), group, (v) => { hs.newGroup = v; render(); }, "Group"),
+      h("div", { class: "muted", text: GROUP_HELP[group] }),
+      h("div", { class: "form-row" }, h("div", { class: "input" }, uname), h("div", { class: "input" }, fname), h("div", { class: "input" }, mail), add), err,
+      hs.created && hs.created.kind === "account" ? revealPassword(hs.created) : null));
+    const confirmBtn = (label, ic, doIt, danger = false) => {
+      const b = h("button", { class: "btn sm", type: "button" }, icon(ic, "i xs"), label);
       let armed = null;
       b.addEventListener("click", async () => {
-        if (!armed) { b.replaceChildren(icon("x", "i xs"), "Confirm revoke"); b.style.color = "var(--crit-ink)"; b.style.borderColor = "var(--crit)";
-          armed = setTimeout(() => { armed = null; b.replaceChildren(icon("x", "i xs"), "Revoke"); b.style.color = ""; b.style.borderColor = ""; }, 4000); return; }
-        clearTimeout(armed); await api(`/api/v1/admin/tokens/${encodeURIComponent(t.id)}/revoke`, {}); hs.cache = {}; render();
+        if (!armed) { b.replaceChildren(icon(ic, "i xs"), `Confirm ${label.toLowerCase()}`); if (danger) { b.style.color = "var(--crit-ink)"; b.style.borderColor = "var(--crit)"; }
+          armed = setTimeout(() => { armed = null; b.replaceChildren(icon(ic, "i xs"), label); b.style.color = ""; b.style.borderColor = ""; }, 4000); return; }
+        clearTimeout(armed); busy(b, true);
+        try { await doIt(); } catch (e) { b.replaceChildren(icon("x", "i xs"), e.message); b.disabled = false; }
       });
       return b;
     };
-    const peopleTable = people.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Person", "Role", "Created", ""].map((x) => h("th", { text: x })))),
-      h("tbody", {}, people.map((t) => h("tr", {}, h("td", {}, h("span", { style: { display: "inline-flex", gap: "10px", alignItems: "center" } }, avatar(t.name, ""), h("span", { class: "cell-t" }, h("b", { text: t.name }), h("span", { text: t.owner_email || "" })))),
-        h("td", {}, h("span", { class: `chip ${t.role === "admin" ? "bad" : t.role === "auditor" ? "accent" : "good"} plain`, text: t.role })), h("td", { text: rel(t.created_at), title: full(t.created_at) }), h("td", { style: { textAlign: "right" } }, revokeBtn(t))))))
-      : empty("No personal tokens", "Create tokens for people, auditors and admins.");
+    const statusOf = (a) => a.disabled_at ? h("span", { class: "chip neutral plain", text: "Disabled" })
+      : a.locked_until && new Date(a.locked_until) > new Date() ? h("span", { class: "chip bad plain", text: "Locked" })
+      : a.must_change ? h("span", { class: "chip medium plain", text: "Must set password" }) : h("span", { class: "chip good plain", text: "Active" });
+    const groupSelect = (a) => {
+      if (a.group === "owner" && !owner) return h("span", { class: "chip accent plain", text: "Owner" });  // admins can't change owners
+      const sel = h("select", { class: "select", "aria-label": `Group of ${a.username}` }, grantable.map((g) => h("option", { value: g, text: GROUP_NAME[g] })));
+      sel.value = a.group;
+      sel.addEventListener("change", async () => {
+        try { await api(`/api/v1/admin/accounts/${encodeURIComponent(a.username)}/group`, { group: sel.value }); hs.cache = {}; render(); }
+        catch (e) { sel.value = a.group; alertRow(sel, e.message); }
+      });
+      return sel;
+    };
+    const alertRow = (el, msg) => { const n = h("div", { class: "error", text: msg }); el.after(n); setTimeout(() => n.remove(), 4000); };
+    const accountsTable = accounts.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Person", "Group", "Status", "Last sign-in", ""].map((x) => h("th", { text: x })))),
+      h("tbody", {}, accounts.map((a) => h("tr", {},
+        h("td", {}, h("span", { style: { display: "inline-flex", gap: "10px", alignItems: "center" } }, avatar(a.name, ""), h("span", { class: "cell-t" }, h("b", { text: a.name }), h("span", { text: [a.username, a.email].filter((x, i, all) => x && all.indexOf(x) === i).join(" · ") })))),
+        h("td", {}, groupSelect(a)), h("td", {}, statusOf(a)), h("td", { text: a.last_login ? rel(a.last_login) : "never", title: a.last_login ? full(a.last_login) : "" }),
+        h("td", { style: { textAlign: "right", whiteSpace: "nowrap" } }, a.group === "owner" && !owner ? h("span", { class: "faint", text: "Owners manage owners" }) : [
+          confirmBtn("Reset password", "key", async () => { hs.created = { kind: "account", ...(await api(`/api/v1/admin/accounts/${encodeURIComponent(a.username)}/reset`, {})), name: a.name }; hs.cache = {}; render(); }), " ",
+          a.username === hs.username ? h("span", { class: "faint", text: "You" }) : confirmBtn(a.disabled_at ? "Enable" : "Disable", a.disabled_at ? "check" : "x", async () => { await api(`/api/v1/admin/accounts/${encodeURIComponent(a.username)}/disable`, { disabled: !a.disabled_at }); hs.cache = {}; render(); }, !a.disabled_at)])))))
+      : empty("No accounts yet", "Add the first person above, or run agentdrift-fleet hub account create.");
+    // machines report with tokens (no people involved)
+    const mname = field("Machine name, e.g. LAPTOP-123"), mowner = field("Owner's email (who sees this machine)", "email");
+    const merr = h("div", { class: "error", role: "alert" });
+    const madd = h("button", { class: "btn", type: "button" }, icon("plus", "i sm"), "Create machine token");
+    madd.addEventListener("click", async () => {
+      merr.textContent = "";
+      try { hs.created = { kind: "token", ...(await api("/api/v1/admin/tokens", { role: "worker", name: mname.value, email: mowner.value })) }; hs.cache = {}; render(); } catch (e) { merr.textContent = e.message; }
+    });
+    const revoke = (t) => t.revoked_at ? h("span", { class: "chip neutral plain", text: `revoked ${rel(t.revoked_at)}` })
+      : confirmBtn("Revoke", "x", async () => { await api(`/api/v1/admin/tokens/${encodeURIComponent(t.id)}/revoke`, {}); hs.cache = {}; render(); }, true);
     const workerTable = workers.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Machine token", "Owner", "Bound to", "Last report", ""].map((x) => h("th", { text: x })))),
       h("tbody", {}, workers.map((t) => h("tr", {}, h("td", { class: "cell-t" }, h("b", { text: t.name }), h("span", { class: "mono", text: t.id })), h("td", { text: t.owner_email || "no owner" }),
-        h("td", { text: t.hostname || (t.machine_id ? t.machine_id : "not used yet") }), h("td", { text: t.last_seen ? rel(t.last_seen) : "—" }), h("td", { style: { textAlign: "right" } }, revokeBtn(t))))))
-      : empty("No machine tokens", "Create one per machine with the Machine role.");
+        h("td", { text: t.hostname || (t.machine_id ? t.machine_id : "not used yet") }), h("td", { text: t.last_seen ? rel(t.last_seen) : "—" }), h("td", { style: { textAlign: "right" } }, revoke(t))))))
+      : empty("No machine tokens", "Create one per machine; the worker reports with it.");
+    const machinesCard = card("Machines", h("div", { style: { display: "grid", gap: "12px" } },
+      h("div", { class: "form-row" }, h("div", { class: "input" }, mname), h("div", { class: "input" }, mowner), madd), merr,
+      hs.created && hs.created.kind === "token" ? reveal(hs.created) : null, workerTable));
     const ownerRows = d.machines.map((m) => {
       const input = h("input", { type: "email", value: m.owner_email || "", placeholder: "owner@company.com", "aria-label": `Owner of ${m.hostname}` });
       const save = h("button", { class: "btn sm", type: "button", onclick: async () => { await api(`/api/v1/admin/machines/${encodeURIComponent(m.id)}/owner`, { email: input.value }); hs.cache = {}; render(); } }, icon("check", "i xs"), "Save");
       return h("tr", {}, h("td", { class: "cell-t" }, h("b", { text: m.hostname || m.id }), h("span", { text: m.identity || "" })),
         h("td", { style: { minWidth: "280px" } }, h("div", { style: { display: "flex", gap: "8px" } }, h("div", { class: "input" }, input), save)), h("td", { text: rel(m.last_seen) }));
     });
-    return [head("People & access", "Who can see what. People see only the machines they own; auditors and admins see the whole fleet. Every change here is written to the admin log."),
-      createCard, h("div", { style: { height: "16px" } }),
-      h("section", { class: "grid" }, card("People", peopleTable), card("Machines' owners", d.machines.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Machine", "Owner (sees it when signed in)", "Last report"].map((x) => h("th", { text: x })))), h("tbody", {}, ownerRows)) : empty("No machines yet", "Machines appear after their first report."))),
-      h("div", { style: { height: "16px" } }), card("Machine tokens", workerTable)];
+    const orgCard = owner ? (() => {
+      const nm = h("input", { type: "text", value: d.org && d.org.name || "", "aria-label": "Organisation name" });
+      const oerr = h("div", { class: "error", role: "alert" });
+      const save = h("button", { class: "btn", type: "button" }, icon("check", "i sm"), "Rename");
+      save.addEventListener("click", async () => { oerr.textContent = ""; try { await api("/api/v1/admin/org", { name: nm.value }); hs.cache = {}; render(); } catch (e) { oerr.textContent = e.message; } });
+      return [card("Organisation", h("div", { style: { display: "grid", gap: "10px" } }, h("div", { class: "form-row" }, h("div", { class: "input" }, nm), save), oerr,
+        h("div", { class: "muted", text: `${accounts.filter((a) => a.group === "owner" && !a.disabled_at).length} owner(s), ${accounts.filter((a) => a.group === "admin" && !a.disabled_at).length} admin(s), ${accounts.filter((a) => a.group === "user" && !a.disabled_at).length} user(s).` }))), h("div", { style: { height: "16px" } })];
+    })() : null;
+    return [head("People & access", "Everyone signs in with a username and password, and their group decides what they get. Owners run the organisation and the owner list; admins manage admins, users and machines; users review their own machine. Every change is written to the admin log."),
+      orgCard, addCard, h("div", { style: { height: "16px" } }), card("People", accountsTable), h("div", { style: { height: "16px" } }),
+      legacy.length ? [card("Personal tokens (older sign-in)", h("div", {}, h("p", { class: "muted", text: "Tokens from before username and password sign-in. They still work; revoke them once everyone has an account." }),
+        h("table", { class: "data" }, h("tbody", {}, legacy.map((t) => h("tr", {}, h("td", { class: "cell-t" }, h("b", { text: t.name }), h("span", { text: t.owner_email || "" })),
+          h("td", {}, h("span", { class: "chip neutral plain", text: t.role })), h("td", { style: { textAlign: "right" } }, revoke(t)))))))), h("div", { style: { height: "16px" } })] : null,
+      machinesCard, h("div", { style: { height: "16px" } }),
+      card("Machines' owners", d.machines.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Machine", "Owner (sees it on the hub)", "Last report"].map((x) => h("th", { text: x })))), h("tbody", {}, ownerRows)) : empty("No machines yet", "Machines appear after their first report."))];
+  }
+  function revealPassword(a) {
+    const box = h("code", { class: "preview", text: a.password });
+    const copy = h("button", { class: "btn sm", type: "button", onclick: () => { navigator.clipboard && navigator.clipboard.writeText(a.password); copy.replaceChildren(icon("check", "i xs"), "Copied"); } }, icon("copy", "i xs"), "Copy");
+    return h("div", { class: "notice good" }, icon("key"), h("div", { style: { minWidth: 0, flex: 1 } },
+      h("b", { text: `One-time password for ${a.username}: shown once, copy it now.` }), box,
+      h("div", { style: { marginTop: "6px" }, text: `Give it to ${a.name || a.username} with their username (${a.username}). They choose their own password the first time they sign in.` })), copy);
+  }
+  async function pageSettings() {
+    const { ok, data } = await window.__api("/api/settings");
+    if (!ok) throw new Error(data.error || "Could not read the settings");
+    const url = h("input", { type: "url", value: data.hub_url || "", placeholder: "https://agentdrift.example.com", "aria-label": "Hub address", autocapitalize: "none", spellcheck: "false" });
+    const err = h("div", { class: "error", role: "alert" }), note = h("div", { class: "muted", style: { fontSize: "12.5px" } });
+    const save = h("button", { class: "btn primary", type: "button" }, icon("check", "i sm"), "Save");
+    save.addEventListener("click", async () => {
+      err.textContent = ""; busy(save, true);
+      const r = await window.__api("/api/settings", { hub_url: url.value });
+      if (!r.ok) { err.textContent = r.data.error || "Could not save"; busy(save, false); return; }
+      if (r.data.signed_out) { location.hash = ""; location.reload(); return; }
+      busy(save, false); note.textContent = "Saved."; 
+    });
+    return [head("Settings", "This app's settings on this machine. Only owners and admins can change them; people in the user group sign in with them as set here."),
+      card("Hub address", h("div", { style: { display: "grid", gap: "12px" } },
+        h("p", { class: "muted", style: { margin: 0 } }, "Everyone who opens agentdrift on this machine signs in through this hub with their username and password. It must use HTTPS. Changing it signs you out so you can sign in on the new hub."),
+        h("div", { class: "form-row" }, h("div", { class: "input" }, url), save), err, note,
+        h("div", { class: "where" }, icon("info", "i xs"), `Stored in ${data.path}${data.source === "worker enrollment" ? " (until saved here, it comes from this machine's worker enrollment)" : ""}.`)))];
   }
   function reveal(t) {
     const box = h("code", { class: "preview", text: t.token });
     const copy = h("button", { class: "btn sm", type: "button", onclick: () => { navigator.clipboard && navigator.clipboard.writeText(t.token); copy.replaceChildren(icon("check", "i xs"), "Copied"); } }, icon("copy", "i xs"), "Copy");
-    const next = t.role === "worker" ? `On ${t.name}: agentdrift-fleet worker enroll --hub ${location.origin} --root C:\\Code --agent-logs (paste the token when asked), then agentdrift-fleet worker schedule --apply`
-      : `Give this to ${t.name}. They sign in at ${location.origin} with it.`;
+    const next = t.role === "worker" ? `On ${t.name}: agentdrift-fleet worker enroll --hub ${HUB_URL || location.origin} --root C:\\Code --agent-logs (paste the token when asked), then agentdrift-fleet worker schedule --apply`
+      : `Give this to ${t.name}. They sign in at ${HUB_URL || location.origin} with it.`;
     return h("div", { class: "notice good" }, icon("key"), h("div", { style: { minWidth: 0, flex: 1 } }, h("b", { text: `${t.role} token for ${t.name}: shown once, copy it now.` }), box,
       h("div", { style: { marginTop: "6px" }, text: next })), copy);
   }
@@ -2339,35 +2478,83 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("resize", () => placeThumbs());
 // Re-scan when the window regains focus (files may have been edited), but never while typing.
 // ---------------------------------------------------------------- sign in (one app: the role decides the view)
+function passwordField(placeholder, autocomplete, label) {
+  const input = h("input", { type: "password", placeholder, autocomplete, "aria-label": label });
+  const eye = h("button", { class: "icon-btn sm peek", type: "button", title: "Show password", "aria-label": "Show password",
+    onclick: () => { input.type = input.type === "password" ? "text" : "password"; eye.title = input.type === "password" ? "Show password" : "Hide password"; } }, icon("eye", "i sm"));
+  return { input, el: h("div", { class: "pw" }, input, eye) };
+}
+function busy(btn, on) {
+  btn.disabled = on;
+  const lb = btn.querySelector(".loading-bars");
+  if (on && !lb) btn.prepend(h("span", { class: "loading-bars", "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i")));
+  if (!on && lb) lb.remove();
+}
+function hubLine(host) {
+  return h("div", { class: "hub-line" }, icon("lock", "i xs"), h("span", {}, "Signs in through ", h("b", { text: host }), ". Set by your admin."));
+}
+/** Choose a new password after signing in with a one-time one. `submit(new, confirm)` -> { ok, error }. */
+function newPasswordSheet(who, submit) {
+  const err = h("div", { class: "error", role: "alert" });
+  const a = passwordField("New password", "new-password", "New password"), b = passwordField("New password again", "new-password", "Repeat the new password");
+  const meter = h("div", { class: "pw-meter" }, h("i"));
+  a.input.addEventListener("input", () => {
+    const v = a.input.value, score = Math.min(4, (v.length >= 12) + (v.length >= 16) + (/[A-Z]/.test(v) && /[a-z]/.test(v)) + (/[^A-Za-z0-9]/.test(v) || /\d/.test(v)));
+    meter.dataset.score = String(v ? score : 0);
+  });
+  const btn = h("button", { class: "btn primary wide", type: "button" }, "Save and continue", icon("arrow", "i sm arrow"));
+  const go_ = async () => { err.textContent = ""; busy(btn, true); const r = await submit(a.input.value, b.input.value); if (!r.ok) { err.textContent = r.error; busy(btn, false); } };
+  btn.addEventListener("click", go_);
+  b.input.addEventListener("keydown", (e) => { if (e.key === "Enter") go_(); });
+  signinShell(h("h2", { text: "Choose your password" }),
+    h("p", {}, `Welcome${who ? `, ${shortName(who)}` : ""}. You signed in with a one-time password. Choose your own to carry on: at least 12 characters, not your username.`),
+    h("label", { class: "lbl", text: "New password" }), a.el, meter, h("label", { class: "lbl", text: "Again" }), b.el,
+    h("div", { style: { height: "12px" } }), err, btn);
+  a.input.focus();
+}
 async function showSignIn(message = "") {
   const { data: s } = await api("/api/session");
-  const me = s.local || {};
-  const err = h("div", { class: "error", role: "alert", text: message || "" });
-  const hubUrl = h("input", { type: "url", value: s.hub_url || "", placeholder: "https://agentdrift.example.com", "aria-label": "Hub address" });
-  const token = h("input", { type: "password", placeholder: "Your admin or auditor token", autocomplete: "off", "aria-label": "Hub token" });
-  const signIn = async (body, btn) => {
-    err.textContent = "";
-    if (btn) { btn.disabled = true; btn.prepend(h("span", { class: "loading-bars", "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i"))); }
+  const signIn = async (body) => {
     const { ok, data } = await api("/api/signin", body);
-    if (!ok) { err.textContent = data.error || "Sign-in failed"; if (btn) { btn.disabled = false; const lb = btn.querySelector(".loading-bars"); if (lb) lb.remove(); } return; }
-    location.hash = "#/overview"; location.reload();
+    if (!ok) return { ok: false, error: data.error || "Sign-in failed" };
+    if (data.change_password) { newPasswordSheet(data.who, (n, c) => signIn({ kind: "new_password", new: n, confirm: c })); return { ok: true }; }
+    location.hash = "#/overview"; location.reload(); return { ok: true };
   };
-  const hubBtn = h("button", { class: "btn", type: "button", style: { width: "100%", marginTop: "14px", padding: "12px 16px" } }, icon("key", "i sm"), "Sign in to the fleet hub");
-  hubBtn.addEventListener("click", () => signIn({ kind: "hub", hub_url: hubUrl.value, token: token.value }, hubBtn));
-  token.addEventListener("keydown", (e) => { if (e.key === "Enter") signIn({ kind: "hub", hub_url: hubUrl.value, token: token.value }, hubBtn); });
-  const name = me.name || me.account || "this machine's user";
-  const go_on = h("button", { class: "btn primary", type: "button" }, "Continue", icon("arrow", "i sm arrow"));
-  go_on.addEventListener("click", () => signIn({ kind: "local" }, go_on));
-  signinShell(
-    h("h2", { text: "Sign in" }),
-    h("p", {}, "One app for everyone. Continue as yourself to review and decide on this machine's agent changes, or sign in as an admin or auditor to see the whole fleet."),
+  if (s.pending) return newPasswordSheet(s.who, (n, c) => signIn({ kind: "new_password", new: n, confirm: c }));
+  const err = h("div", { class: "error", role: "alert", text: message || "" });
+  const user = h("input", { type: "text", placeholder: "Username", autocomplete: "username", "aria-label": "Username", autocapitalize: "none", spellcheck: "false" });
+  const pw = passwordField("Password", "current-password", "Password");
+  if (!s.standalone) {
+    const btn = h("button", { class: "btn primary wide", type: "button" }, "Sign in", icon("arrow", "i sm arrow"));
+    const go_ = async () => { err.textContent = ""; busy(btn, true); const r = await signIn({ kind: "password", username: user.value, password: pw.input.value }); if (!r.ok) { err.textContent = r.error; busy(btn, false); pw.input.select(); } };
+    btn.addEventListener("click", go_);
+    [user, pw.input].forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter") go_(); }));
+    signinShell(h("h2", { text: s.org ? `Sign in to ${s.org}` : "Sign in" }),
+      h("p", {}, "Use the username and password your agentdrift admin gave you. Users review this machine's agent changes; admins and owners also see the fleet, the people and the settings."),
+      h("label", { class: "lbl", text: "Username" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
+      h("div", { style: { height: "12px" } }), err, btn, hubLine(s.hub));
+    user.focus();
+    return;
+  }
+  // Not connected to a hub yet: use it on this machine alone, or an admin connects it.
+  const me = s.local || {}, name = me.name || me.account || "this machine's user";
+  const solo = h("button", { class: "btn primary", type: "button" }, "Continue", icon("arrow", "i sm arrow"));
+  solo.addEventListener("click", async () => { busy(solo, true); const r = await signIn({ kind: "local" }); if (!r.ok) { err.textContent = r.error; busy(solo, false); } });
+  const hubUrl = h("input", { type: "url", placeholder: "https://agentdrift.example.com", "aria-label": "Hub address", autocapitalize: "none", spellcheck: "false" });
+  const connect = h("button", { class: "btn wide", type: "button" }, icon("globe", "i sm"), "Connect this app to the hub");
+  const doConnect = async () => { err.textContent = ""; busy(connect, true); const r = await signIn({ kind: "setup", hub_url: hubUrl.value, username: user.value, password: pw.input.value }); if (!r.ok) { err.textContent = r.error; busy(connect, false); } };
+  connect.addEventListener("click", doConnect);
+  pw.input.addEventListener("keydown", (e) => { if (e.key === "Enter") doConnect(); });
+  signinShell(h("h2", { text: "Welcome" }),
+    h("p", {}, "This app is not connected to your organisation's hub yet. Until an admin connects it, it works on this machine alone."),
     h("div", { class: "signin-choice glow" }, AVATAR_(name, "lg"),
-      h("div", { class: "t" }, h("b", { text: `Continue as ${name}` }), h("span", { text: `${me.email || me.account || ""} · this machine` })), go_on),
-    h("div", { class: "or", text: "or" }),
-    h("div", {}, h("div", { class: "role-h" }, icon("shieldok", "i sm"), "Admin or auditor"), h("div", { class: "muted", style: { fontSize: "12.5px", marginTop: "2px" }, text: "Opens the fleet hub with your personal hub token. This app keeps the hub session; your browser never holds it." }),
-      h("label", { class: "lbl", text: "Hub address" }), hubUrl, h("label", { class: "lbl", text: "Token" }), token, hubBtn),
-    h("div", { style: { height: "10px" } }), err);
-  go_on.focus();
+      h("div", { class: "t" }, h("b", { text: `Use on this machine as ${name}` }), h("span", { text: "No sign-in needed until a hub is connected" })), solo),
+    h("div", { class: "or", text: "admin setup" }),
+    h("div", { class: "role-h" }, icon("shieldok", "i sm"), "Connect to your organisation's hub"),
+    h("div", { class: "muted", style: { fontSize: "12.5px", marginTop: "2px" }, text: "Owners and admins only. Afterwards everyone on this machine signs in with a username and password, and only owners and admins can change the hub." }),
+    h("label", { class: "lbl", text: "Hub address" }), hubUrl, h("label", { class: "lbl", text: "Your username" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
+    h("div", { style: { height: "12px" } }), err, connect);
+  solo.focus();
 }
 async function signOut() {
   await api("/api/signout", {});
@@ -2375,6 +2562,7 @@ async function signOut() {
 }
 async function startLocal() {
   const { ok, data } = await api("/api/session");
+  SESSION = ok ? data : null;
   if (!ok || !data.signed_in) return showSignIn();
   if (data.view === "hub") { MODE = "hub"; HUB_URL = data.hub_url; HubApp.boot(); return; }
   MODE = "local";

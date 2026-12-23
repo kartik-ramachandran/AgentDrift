@@ -223,7 +223,9 @@ def test_sign_in_decides_the_view(tmp_path):
         status, body = call("GET", "/api/state")
         assert status == 401 and body["signin"] is True          # nothing until someone signs in
         assert call("GET", "/hubapi/v1/summary")[0] == 401         # no fleet view without an admin sign-in
-        assert call("POST", "/api/signin", {"kind": "hub", "hub_url": "not a url", "token": "x"})[0] == 400
+        assert call("POST", "/api/signin", {"kind": "password", "username": "x", "password": "y"})[0] == 400  # no hub connected
+        assert call("POST", "/api/signin", {"kind": "setup", "hub_url": "http://hub.example.com", "username": "a", "password": "b"})[0] == 400  # not HTTPS
+        assert call("GET", "/api/settings")[0] == 403              # settings: owners and admins only
         assert call("POST", "/api/signin", {"kind": "local"}) == (200, {"view": "local", "who": "Tester <tester@example.com>"})
         assert call("GET", "/api/state")[0] == 200
         assert call("POST", "/api/signout", {})[0] == 200

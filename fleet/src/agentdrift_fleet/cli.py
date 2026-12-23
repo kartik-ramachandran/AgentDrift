@@ -66,6 +66,21 @@ def _parser() -> argparse.ArgumentParser:
                    help="worker: a machine's reporter; user: sees own machines; auditor: reads everything; admin: everything + people & access")
     s.add_argument("--email", help="owner (worker) or person (user/auditor/admin); required for worker and user tokens")
     s.set_defaults(func=cmd_hub_token)
+    s = hub.add_parser("org", parents=[db], help="create the organisation and its first owner")
+    s.add_argument("action", choices=["create", "show"])
+    s.add_argument("--name", help="organisation name")
+    s.add_argument("--owner", help="the first owner's username")
+    s.add_argument("--owner-name", help="the first owner's full name")
+    s.add_argument("--email", help="the first owner's email")
+    s.set_defaults(func=cmd_hub_org)
+    s = hub.add_parser("account", parents=[db], help="create, list or reset people's accounts (username + password)")
+    s.add_argument("action", choices=["create", "list", "reset"])
+    s.add_argument("--username", help="sign-in name, e.g. jane or jane@company.com")
+    s.add_argument("--group", choices=["owner", "admin", "user"], default="user",
+                   help="owner: everything, incl. the owner list; admin: the fleet, admins, users and settings; user: their own machine")
+    s.add_argument("--name", help="full name (default: the username)")
+    s.add_argument("--email", help="work email; decides which machines a user-group member sees on the hub")
+    s.set_defaults(func=cmd_hub_account)
     s = hub.add_parser("verify", parents=[db], help="check the event hash chain (tamper evidence)")
     s.set_defaults(func=cmd_hub_verify)
 
@@ -138,6 +153,51 @@ def cmd_hub_token(args: argparse.Namespace) -> int:
     for r in rows:
         state = f"revoked {r['revoked_at']}" if r["revoked_at"] else "active"
         print(f"{r['id']}  {r['role']:<7}  {r['name']:<28} {(r['owner_email'] or '-'):<32} {state:<28} machine={r['machine_id'] or '-'}")
+    return 0
+
+
+def cmd_hub_org(args: argparse.Namespace) -> int:
+    from .hub import create_org, org_info
+
+    store = _db(args)
+    if args.action == "show":
+        info = org_info(store)
+        print(info["name"] if info["exists"] else "no organisation yet")
+        return 0
+    if not args.name or not args.owner:
+        raise ValueError("--name and --owner are required")
+    password = create_org(store, args.name, {"username": args.owner, "name": args.owner_name, "email": args.email})
+    print(f"organisation {args.name!r} created; owner {args.owner}.")
+    print(f"one-time password (shown once; they choose their own at first sign-in):\n{password}")
+    return 0
+
+
+def cmd_hub_account(args: argparse.Namespace) -> int:
+    from .hub import create_account, hash_password, log_admin, norm_username, temp_password
+
+    store = _db(args)
+    if args.action == "list":
+        with store.tx() as cx:
+            rows = cx.q("SELECT username, name, email, grp, must_change, disabled_at, last_login FROM accounts ORDER BY grp DESC, username")
+        for r in rows:
+            state = "disabled" if r["disabled_at"] else "must change password" if r["must_change"] else f"last sign-in {r['last_login'] or 'never'}"
+            print(f"{r['username']:<28} {r['grp']:<8} {r['name']:<24} {r['email'] or '':<30} {state}")
+        return 0
+    if not args.username:
+        raise ValueError("--username is required")
+    username = norm_username(args.username)
+    with store.tx(write=True) as cx:
+        if args.action == "create":
+            password = create_account(store, username, args.name or username, args.group, args.email, cx=cx)
+            log_admin(cx, "cli", "account.create", username, {"group": args.group, "email": args.email})
+        else:
+            if not cx.one("SELECT username FROM accounts WHERE username = %s", (username,)):
+                raise ValueError(f"no account called {username}")
+            password = temp_password()
+            cx.exec("UPDATE accounts SET pass_hash = %s, must_change = 1, failed = 0, locked_until = NULL WHERE username = %s",
+                    (hash_password(password), username))
+            log_admin(cx, "cli", "account.reset", username, {})
+    print(f"one-time password for {username} (shown once; they choose their own at first sign-in):\n{password}")
     return 0
 
 

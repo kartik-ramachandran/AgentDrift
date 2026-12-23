@@ -1,0 +1,114 @@
+"""The organisation and its people, on the hub itself: setup code, passwords, groups."""
+
+import http.client
+import json
+import threading
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from agentdrift_fleet import cli
+from agentdrift_fleet.hub import Hub, check_password, create_account, create_org, hash_password, make_handler, org_info
+from test_fleet import store  # noqa: F401
+
+GOOD = "correct horse battery staple"
+
+
+@pytest.fixture()
+def hubsrv(store):
+    hub = Hub(store)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(hub))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    host = f"127.0.0.1:{httpd.server_address[1]}"
+
+    def call(method, path, body=None, cookie=None):
+        conn = http.client.HTTPConnection(host, timeout=30)
+        hdrs = {"Host": host, "Origin": f"http://{host}", "X-Agentdrift": "1", **({"Cookie": cookie} if cookie else {})}
+        if body is not None:
+            hdrs["Content-Type"] = "application/json"
+        conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=hdrs)
+        r = conn.getresponse()
+        data = json.loads(r.read() or b"{}")
+        cookie_out = (r.getheader("Set-Cookie") or "").split(";")[0] or None
+        return r.status, data, cookie_out
+
+    yield {"hub": hub, "call": call, "store": store}
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_passwords_are_salted_scrypt_hashes():
+    a, b = hash_password(GOOD), hash_password(GOOD)
+    assert a != b and a.startswith("scrypt$") and GOOD not in a
+    assert check_password(GOOD, a) and not check_password("wrong", a) and not check_password(GOOD, "garbage")
+
+
+def test_creating_the_organisation_needs_the_setup_code(hubsrv):
+    call, hub = hubsrv["call"], hubsrv["hub"]
+    assert call("GET", "/api/v1/org")[1] == {"exists": False, "name": None}
+    assert hub.setup_code and len(hub.setup_code) == 14
+    body = {"org": "Acme", "name": "Olive", "username": "olive", "email": "olive@example.com", "password": GOOD, "confirm": GOOD}
+    assert call("POST", "/auth/setup", {**body, "code": "0000-0000-0000"})[0] == 403
+    assert call("POST", "/auth/setup", {**body, "code": hub.setup_code, "password": "short", "confirm": "short"})[0] == 400
+    status, me, cookie = call("POST", "/auth/setup", {**body, "code": hub.setup_code.lower()})
+    assert status == 200 and me["role"] == "owner" and me["must_change"] is False and cookie
+    assert call("GET", "/api/v1/org")[1] == {"exists": True, "name": "Acme"}
+    assert call("POST", "/auth/setup", {**body, "code": "anything"})[0] == 409    # only once
+    assert call("GET", "/api/v1/admin/people", cookie=cookie)[0] == 200
+    log = call("GET", "/api/v1/admin/log", cookie=cookie)[1]
+    assert log[0]["action"] == "org.create"
+
+
+def test_a_one_time_password_only_opens_the_password_change(hubsrv):
+    call, store = hubsrv["call"], hubsrv["store"]
+    create_org(store, "Acme", {"username": "olive"})
+    temp = create_account(store, "una", "Una", "user", "una@example.com")
+    status, me, cookie = call("POST", "/auth/login", {"username": "UNA", "password": temp})   # usernames ignore case
+    assert status == 200 and me["must_change"] is True
+    status, body, _ = call("GET", "/api/v1/summary", cookie=cookie)
+    assert status == 403 and body["change_password"] is True
+    assert call("POST", "/auth/password", {"new": "una-una-una-una"}, cookie=cookie)[0] == 400  # contains the username
+    status, me, cookie2 = call("POST", "/auth/password", {"new": GOOD}, cookie=cookie)
+    assert status == 200 and me["must_change"] is False
+    assert call("GET", "/api/v1/summary", cookie=cookie)[0] == 401            # the old session is gone
+    assert call("GET", "/api/v1/summary", cookie=cookie2)[0] == 200
+    # changing it again needs the current password
+    assert call("POST", "/auth/password", {"new": "another long passphrase"}, cookie=cookie2)[0] == 403
+    assert call("POST", "/auth/password", {"new": "another long passphrase", "current": GOOD}, cookie=cookie2)[0] == 200
+    assert call("POST", "/auth/login", {"username": "una", "password": GOOD})[0] == 401
+    assert call("POST", "/auth/login", {"username": "una", "password": "another long passphrase"})[0] == 200
+
+
+def test_reset_and_disable_end_the_persons_sessions(hubsrv):
+    call, store = hubsrv["call"], hubsrv["store"]
+    create_org(store, "Acme", {"username": "olive"})
+    with store.tx(write=True) as cx:
+        cx.exec("UPDATE accounts SET pass_hash = %s, must_change = 0 WHERE username = 'olive'", (hash_password(GOOD),))
+    owner = call("POST", "/auth/login", {"username": "olive", "password": GOOD})[2]
+    temp = call("POST", "/api/v1/admin/accounts", {"username": "una", "group": "user"}, cookie=owner)[1]["password"]
+    una = call("POST", "/auth/login", {"username": "una", "password": temp})[2]
+    una = call("POST", "/auth/password", {"new": GOOD}, cookie=una)[2]
+    assert call("GET", "/api/v1/summary", cookie=una)[0] == 200
+    assert call("POST", "/api/v1/admin/accounts/una/disable", {"disabled": True}, cookie=owner)[0] == 200
+    assert call("GET", "/api/v1/summary", cookie=una)[0] == 401
+    assert call("POST", "/auth/login", {"username": "una", "password": GOOD})[0] == 401
+    assert call("POST", "/api/v1/admin/accounts/una/disable", {"disabled": False}, cookie=owner)[0] == 200
+    new_temp = call("POST", "/api/v1/admin/accounts/una/reset", {}, cookie=owner)[1]["password"]
+    assert call("POST", "/auth/login", {"username": "una", "password": GOOD})[0] == 401
+    assert call("POST", "/auth/login", {"username": "una", "password": new_temp})[1]["must_change"] is True
+    actions = [r["action"] for r in call("GET", "/api/v1/admin/log", cookie=owner)[1]]
+    assert {"account.create", "account.disable", "account.enable", "account.reset"} <= set(actions)
+
+
+def test_cli_creates_the_org_and_accounts(store, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_db", lambda args: store)
+    assert cli.main(["hub", "org", "create", "--name", "Acme", "--owner", "olive", "--email", "olive@example.com"]) == 0
+    temp = capsys.readouterr().out.strip().splitlines()[-1]
+    assert org_info(store) == {"exists": True, "name": "Acme"}
+    assert cli.main(["hub", "account", "create", "--username", "adam", "--group", "admin"]) == 0
+    assert cli.main(["hub", "account", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "adam" in out and "olive" in out and "must change password" in out
+    with store.tx() as cx:
+        row = cx.one("SELECT pass_hash, must_change, grp FROM accounts WHERE username = 'olive'")
+    assert check_password(temp, row["pass_hash"]) and row["must_change"] and row["grp"] == "owner"

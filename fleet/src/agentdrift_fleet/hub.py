@@ -3,17 +3,25 @@
 It is the same web app as the local `agentdrift serve` dashboard (src/agentdrift/web/index.html);
 the hub serves it with mode "hub", and what it shows depends on the signed-in person's role.
 
-Roles
-  worker   - a machine's reporter; may only POST reports. Bound to the first machine that uses it.
-  user     - a person; sees only the machines they own (machines.owner_email = their email).
-  auditor  - read-only view of the whole fleet.
-  admin    - the whole fleet, plus People & access (issue/revoke tokens, assign machine owners);
-             every admin action is written to the append-only admin log.
+Organisation and groups
+  One hub is one organisation. Whoever creates it (with the one-time setup code the hub prints at
+  start-up) is its first owner. Every person is in one group:
+  owner    - everything an admin can do, plus the owner list and the organisation itself.
+  admin    - the whole fleet, People & access for admins and users (accounts, machine tokens,
+             machine owners) and the local app's settings. Every action goes to the admin log.
+  user     - sees only the machines they own (machines.owner_email = their email); in the local
+             app, reviews and decides on their own machine.
+  worker   - (a token, not a person) a machine's reporter; may only POST reports.
+  auditor  - read-only fleet view; only personal tokens from earlier versions still have it.
 Scoping is applied in the queries, so a user asking for someone else's machine or change gets 404.
 
 Sign-in
-  token   - people paste a personal token (role user/auditor/admin) once; a session cookie follows
-            (HttpOnly, SameSite=Strict, Secure with --secure-cookies).
+  token   - people sign in with a username and password; their group (user, auditor, admin) is their
+            role. Admins create accounts on People & access (or `hub account create`); each new or
+            reset account gets a one-time password that must be changed at the first sign-in.
+            Passwords are stored as scrypt hashes; five wrong attempts lock an account for 15 minutes.
+            A session cookie follows (HttpOnly, SameSite=Strict, Secure with --secure-cookies).
+            Personal tokens from earlier versions still sign in.
   proxy   - an authenticating reverse proxy (e.g. Azure App Service / Container Apps auth) sets an
             identity header; --admins / --auditors map emails to roles, everyone else is a user.
             Only use behind a proxy that strips that header from client requests.
@@ -24,7 +32,9 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import hmac
 import json
+import re
 import secrets
 import sys
 import threading
@@ -44,8 +54,127 @@ MAX_BODY = 50 * 1024 * 1024
 SESSION_HOURS = 12
 SEV = ["info", "low", "medium", "high", "critical"]
 ROLES = ("worker", "user", "auditor", "admin")
-PEOPLE = ("user", "auditor", "admin")
+PEOPLE = ("user", "auditor", "admin")  # roles of personal tokens (earlier versions)
 PREFIX = {"worker": "adw_", "user": "adu_", "auditor": "ada_", "admin": "adm_"}
+GROUPS = ("owner", "admin", "user")
+MANAGERS = ("owner", "admin")
+MIN_PASSWORD = 12
+MAX_FAILED, LOCK_MINUTES = 5, 15
+USERNAME = re.compile(r"^[a-z0-9][a-z0-9._@-]{1,63}$")
+WRONG = "Wrong username or password."
+
+
+# --- accounts: username + password; the group is the role ----------------------------------------------
+
+def _b64(raw: bytes) -> str:
+    return base64.b64encode(raw).decode("ascii")
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+    return f"scrypt$16384$8$1${_b64(salt)}${_b64(digest)}"
+
+
+def check_password(password: str, stored: str) -> bool:
+    try:
+        algo, n, r, p, salt, digest = stored.split("$")
+        if algo != "scrypt":
+            return False
+        got = hashlib.scrypt(password.encode("utf-8"), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p), dklen=32)
+        return hmac.compare_digest(got, base64.b64decode(digest))
+    except (ValueError, TypeError):
+        return False
+
+
+_DUMMY_HASH = hash_password(secrets.token_urlsafe(16))  # unknown usernames cost the same time as wrong passwords
+
+
+def password_problem(password: str, username: str = "") -> str | None:
+    if len(password) < MIN_PASSWORD:
+        return f"Use at least {MIN_PASSWORD} characters."
+    if username and username.lower() in password.lower():
+        return "Don't put your username in your password."
+    if len(set(password)) < 5:
+        return "Use a less repetitive password."
+    return None
+
+
+def temp_password() -> str:
+    return secrets.token_urlsafe(12)
+
+
+def norm_username(username: Any) -> str:
+    value = str(username or "").strip().lower()
+    if not USERNAME.match(value):
+        raise ValueError("usernames are 2 to 64 characters: letters, digits and . _ @ -")
+    return value
+
+
+def create_account(store: Store, username: str, name: str, group: str, email: str | None = None, cx: Cx | None = None) -> str:
+    """A new account with a one-time password (returned once; it must be changed at first sign-in)."""
+    username = norm_username(username)
+    if group not in GROUPS:
+        raise ValueError(f"group must be one of {', '.join(GROUPS)}")
+    password = temp_password()
+    row = (username, (name or "").strip() or username, norm_email(email), group, hash_password(password), now())
+    sql = "INSERT INTO accounts (username, name, email, grp, pass_hash, must_change, created_at) VALUES (%s, %s, %s, %s, %s, 1, %s)"
+
+    def run(c: Cx) -> None:
+        if c.one("SELECT username FROM accounts WHERE username = %s", (username,)):
+            raise ValueError(f"there is already an account called {username}")
+        c.exec(sql, row)
+
+    if cx is not None:
+        run(cx)
+    else:
+        with store.tx(write=True) as c:
+            run(c)
+    return password
+
+
+def authenticate(store: Store, username: Any, password: str) -> tuple["Viewer | None", str]:
+    try:
+        username = norm_username(username)
+    except ValueError:
+        check_password(password, _DUMMY_HASH)
+        return None, WRONG
+    at = now()
+    with store.tx(write=True) as cx:
+        row = cx.one("SELECT * FROM accounts WHERE username = %s", (username,))
+        if not row or row["disabled_at"]:
+            check_password(password, _DUMMY_HASH)
+            return None, WRONG
+        if row["locked_until"] and row["locked_until"] > at:
+            return None, f"Too many wrong attempts. This account is locked for up to {LOCK_MINUTES} minutes."
+        if not check_password(password, row["pass_hash"]):
+            failed = int(row["failed"] or 0) + 1
+            if failed >= MAX_FAILED:
+                until = (datetime.now(timezone.utc) + timedelta(minutes=LOCK_MINUTES)).replace(microsecond=0).isoformat()
+                cx.exec("UPDATE accounts SET failed = 0, locked_until = %s WHERE username = %s", (until, username))
+            else:
+                cx.exec("UPDATE accounts SET failed = %s WHERE username = %s", (failed, username))
+            return None, WRONG
+        cx.exec("UPDATE accounts SET failed = 0, locked_until = NULL, last_login = %s WHERE username = %s", (at, username))
+    return Viewer(row["name"], row["grp"], norm_email(row["email"]), username, bool(row["must_change"])), ""
+
+
+def change_password(store: Store, viewer: "Viewer", new: str, current: str | None) -> None:
+    if not viewer.username:
+        raise ValueError("this sign-in has no password to change")
+    problem = password_problem(new, viewer.username)
+    if problem:
+        raise ValueError(problem)
+    with store.tx(write=True) as cx:
+        row = cx.one("SELECT pass_hash, must_change FROM accounts WHERE username = %s AND disabled_at IS NULL", (viewer.username,))
+        if not row:
+            raise LookupError("no such account")
+        if not row["must_change"] and not check_password(current or "", row["pass_hash"]):
+            raise PermissionError("Your current password is not right.")
+        if check_password(new, row["pass_hash"]):
+            raise ValueError("Choose a password you have not used here.")
+        cx.exec("UPDATE accounts SET pass_hash = %s, must_change = 0, password_changed_at = %s WHERE username = %s",
+                (hash_password(new), now(), viewer.username))
 
 
 # --- tokens & people ----------------------------------------------------------------------------------
@@ -96,13 +225,19 @@ class Viewer:
     name: str
     role: str
     email: str | None = None
+    username: str | None = None
+    must_change: bool = False
 
     @property
     def sees_all(self) -> bool:
-        return self.role in ("auditor", "admin")
+        return self.role in ("auditor", "admin", "owner")
+
+    @property
+    def manages(self) -> bool:
+        return self.role in MANAGERS
 
     def as_dict(self) -> dict[str, Any]:
-        return {"who": self.name, "role": self.role, "email": self.email}
+        return {"who": self.name, "role": self.role, "group": self.role, "email": self.email, "username": self.username, "must_change": self.must_change}
 
 
 def scope_of(store: Store, viewer: Viewer) -> list[str] | None:
@@ -299,7 +434,83 @@ def people(store: Store) -> dict[str, Any]:
         tokens = cx.q("SELECT t.id, t.name, t.role, t.owner_email, t.created_at, t.revoked_at, t.machine_id, m.hostname, m.last_seen "
                       "FROM tokens t LEFT JOIN machines m ON m.id = t.machine_id ORDER BY t.created_at DESC")
         owners = cx.q("SELECT id, hostname, identity, owner_email, last_seen FROM machines ORDER BY hostname")
-    return {"tokens": tokens, "machines": owners}
+        accounts = cx.q("SELECT username, name, email, grp AS group_name, must_change, locked_until, created_at, disabled_at, last_login "
+                        "FROM accounts ORDER BY grp DESC, username")
+    for a in accounts:
+        a["group"] = a.pop("group_name")
+        a["must_change"] = bool(a["must_change"])
+    return {"org": org_info(store), "accounts": accounts, "tokens": tokens, "machines": owners}
+
+
+def _owners_left(cx: Cx, except_username: str) -> int:
+    return int(cx.scalar("SELECT COUNT(*) FROM accounts WHERE grp = 'owner' AND disabled_at IS NULL AND username <> %s", (except_username,)) or 0)
+
+
+def _may_manage(actor: "Viewer", *groups: str) -> None:
+    """Admins manage admins and users; only owners touch the owner list."""
+    if not actor.manages:
+        raise PermissionError("Only owners and admins can do that.")
+    if "owner" in groups and actor.role != "owner":
+        raise PermissionError("Only owners can add, change or remove owners.")
+
+
+def admin_create_account(store: Store, actor: "Viewer", body: dict[str, Any]) -> dict[str, Any]:
+    group = str(body.get("group", ""))
+    username = norm_username(body.get("username"))
+    name = str(body.get("name", "")).strip() or username
+    email = norm_email(body.get("email"))
+    if group not in GROUPS:
+        raise ValueError("choose a group")
+    _may_manage(actor, group)
+    with store.tx(write=True) as cx:
+        password = create_account(store, username, name, group, email, cx=cx)
+        log_admin(cx, actor.name, "account.create", username, {"group": group, "email": email})
+    return {"username": username, "name": name, "group": group, "email": email, "password": password}
+
+
+def admin_reset_password(store: Store, actor: "Viewer", username: str) -> dict[str, Any]:
+    password = temp_password()
+    with store.tx(write=True) as cx:
+        row = cx.one("SELECT grp FROM accounts WHERE username = %s", (username,))
+        if not row:
+            raise LookupError("no such account")
+        _may_manage(actor, row["grp"])
+        cx.exec("UPDATE accounts SET pass_hash = %s, must_change = 1, failed = 0, locked_until = NULL WHERE username = %s",
+                (hash_password(password), username))
+        log_admin(cx, actor.name, "account.reset", username, {})
+    return {"username": username, "password": password}
+
+
+def admin_set_group(store: Store, actor: "Viewer", username: str, body: dict[str, Any]) -> dict[str, Any]:
+    group = str(body.get("group", ""))
+    if group not in GROUPS:
+        raise ValueError("choose a group")
+    with store.tx(write=True) as cx:
+        row = cx.one("SELECT grp FROM accounts WHERE username = %s", (username,))
+        if not row:
+            raise LookupError("no such account")
+        _may_manage(actor, row["grp"], group)
+        if row["grp"] == "owner" and group != "owner" and not _owners_left(cx, username):
+            raise ValueError("The organisation needs at least one owner.")
+        cx.exec("UPDATE accounts SET grp = %s WHERE username = %s", (group, username))
+        log_admin(cx, actor.name, "account.group", username, {"from": row["grp"], "to": group})
+    return {"ok": True}
+
+
+def admin_set_disabled(store: Store, actor: "Viewer", username: str, body: dict[str, Any]) -> dict[str, Any]:
+    disabled = bool(body.get("disabled", True))
+    with store.tx(write=True) as cx:
+        row = cx.one("SELECT grp, disabled_at FROM accounts WHERE username = %s", (username,))
+        if not row:
+            raise LookupError("no such account")
+        _may_manage(actor, row["grp"])
+        if disabled and username == actor.username:
+            raise ValueError("You can't disable your own account.")
+        if disabled and row["grp"] == "owner" and not _owners_left(cx, username):
+            raise ValueError("The organisation needs at least one owner.")
+        cx.exec("UPDATE accounts SET disabled_at = %s WHERE username = %s", (now() if disabled else None, username))
+        log_admin(cx, actor.name, "account.disable" if disabled else "account.enable", username, {})
+    return {"ok": True}
 
 
 def admin_log(store: Store) -> list[dict[str, Any]]:
@@ -346,6 +557,50 @@ def admin_set_owner(store: Store, actor: Viewer, machine_id: str, body: dict[str
     return {"ok": True}
 
 
+def org_info(store: Store) -> dict[str, Any]:
+    with store.tx() as cx:
+        row = cx.one("SELECT name, created_at FROM org WHERE id = 1")
+    return {"exists": bool(row), "name": row["name"] if row else None}
+
+
+def create_org(store: Store, name: str, owner: dict[str, Any], password: str | None = None) -> str | None:
+    """The organisation and its first owner. With `password`, the owner chose it (web setup);
+    without, a one-time password is returned (CLI) that must be changed at the first sign-in."""
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("Give the organisation a name.")
+    username = norm_username(owner.get("username"))
+    if password is not None:
+        problem = password_problem(password, username)
+        if problem:
+            raise ValueError(problem)
+    with store.tx(write=True) as cx:
+        if cx.one("SELECT id FROM org WHERE id = 1"):
+            raise ValueError("This hub already has an organisation.")
+        cx.exec("INSERT INTO org (id, name, created_at, created_by) VALUES (1, %s, %s, %s)", (name, now(), username))
+        temp = create_account(store, username, str(owner.get("name") or ""), "owner", owner.get("email"), cx=cx)
+        if password is not None:
+            cx.exec("UPDATE accounts SET pass_hash = %s, must_change = 0, password_changed_at = %s WHERE username = %s",
+                    (hash_password(password), now(), username))
+        log_admin(cx, username, "org.create", name, {"owner": username})
+    return None if password is not None else temp
+
+
+def admin_rename_org(store: Store, actor: "Viewer", body: dict[str, Any]) -> dict[str, Any]:
+    if actor.role != "owner":
+        raise PermissionError("Only owners can rename the organisation.")
+    name = str(body.get("name") or "").strip()
+    if not name:
+        raise ValueError("Give the organisation a name.")
+    with store.tx(write=True) as cx:
+        old = cx.one("SELECT name FROM org WHERE id = 1")
+        if not old:
+            raise LookupError("no organisation yet")
+        cx.exec("UPDATE org SET name = %s WHERE id = 1", (name,))
+        log_admin(cx, actor.name, "org.rename", name, {"from": old["name"]})
+    return {"name": name}
+
+
 # --- HTTP -------------------------------------------------------------------------------------------------
 
 class Hub:
@@ -360,6 +615,9 @@ class Hub:
         self.sessions: dict[str, dict[str, Any]] = {}
         self.lock = threading.Lock()
         self.nonce = secrets.token_urlsafe(16)
+        # Until an organisation exists, creating one needs this code (printed on the hub's console),
+        # so whoever reaches a fresh hub first can't claim it.
+        self.setup_code = None if org_info(store)["exists"] else "-".join(secrets.token_hex(2).upper() for _ in range(3))
 
     def new_session(self, viewer: Viewer) -> str:
         sid = secrets.token_urlsafe(32)
@@ -376,6 +634,16 @@ class Hub:
                 return s["viewer"]
             self.sessions.pop(sid, None)
         return None
+
+    def drop_sessions(self, username: str) -> None:
+        with self.lock:
+            for sid in [k for k, v in self.sessions.items() if v["viewer"].username == username]:
+                self.sessions.pop(sid, None)
+
+    def replace_viewer(self, sid: str, viewer: Viewer) -> None:
+        with self.lock:
+            if sid in self.sessions:
+                self.sessions[sid]["viewer"] = viewer
 
     def proxy_viewer(self, email: str | None) -> Viewer | None:
         email = norm_email(email)
@@ -476,8 +744,12 @@ def make_handler(hub: Hub):
             viewer = self._viewer()
             if url.path == "/api/v1/me":
                 return self._json(200, {**(viewer.as_dict() if viewer else {"who": None}), "auth": hub.auth})
+            if url.path == "/api/v1/org":  # public: the sign-in screen shows the name, or the setup form
+                return self._json(200, org_info(hub.store))
             if not viewer:
                 return self._err(401, "sign in first")
+            if viewer.must_change:
+                return self._json(403, {"error": "Choose a new password first.", "change_password": True})
             scope = scope_of(hub.store, viewer)
             try:
                 parts = url.path.removeprefix("/api/v1/").split("/")
@@ -498,10 +770,10 @@ def make_handler(hub: Hub):
                 if parts == ["decisions"]:
                     return self._json(200, list_simple(hub.store, "decisions", qs, scope))
                 if parts == ["verify"]:
-                    return self._json(200, hub.store.verify()) if viewer.sees_all else self._err(403, "auditors and admins only")
+                    return self._json(200, hub.store.verify()) if viewer.sees_all else self._err(403, "owners and admins only")
                 if parts[0] == "admin":
-                    if viewer.role != "admin":
-                        return self._err(403, "admins only")
+                    if not viewer.manages:
+                        return self._err(403, "owners and admins only")
                     if parts == ["admin", "people"]:
                         return self._json(200, people(hub.store))
                     if parts == ["admin", "log"]:
@@ -530,13 +802,57 @@ def make_handler(hub: Hub):
                     if not self._same_origin():
                         return self._err(403, "cross-origin request refused")
                     body = json.loads(self._body() or b"{}")
-                    row = find_token(hub.store, str(body.get("token", "")), PEOPLE)
-                    if not row:
-                        time.sleep(0.5)  # slow down guessing
-                        return self._err(401, "that token is not valid for signing in")
-                    viewer = Viewer(row["name"], row["role"], norm_email(row.get("owner_email")))
+                    if "username" in body:
+                        viewer, problem = authenticate(hub.store, body.get("username"), str(body.get("password") or ""))
+                        if not viewer:
+                            time.sleep(0.3)  # slow down guessing
+                            return self._err(401, problem)
+                    else:
+                        row = find_token(hub.store, str(body.get("token", "")), PEOPLE)
+                        if not row:
+                            time.sleep(0.5)  # slow down guessing
+                            return self._err(401, "that token is not valid for signing in")
+                        viewer = Viewer(row["name"], row["role"], norm_email(row.get("owner_email")))
                     sid = hub.new_session(viewer)
                     return self._json(200, viewer.as_dict(), {"Set-Cookie": f"adh_session={sid}; Max-Age={SESSION_HOURS * 3600}; {cookie_flags}"})
+                if url.path == "/auth/setup":
+                    if hub.auth != "token":
+                        return self._err(400, "sign-in is handled by the proxy")
+                    if not self._same_origin():
+                        return self._err(403, "cross-origin request refused")
+                    body = json.loads(self._body() or b"{}")
+                    if not hub.setup_code:
+                        return self._err(409, "This hub already has an organisation.")
+                    if not hmac.compare_digest(str(body.get("code") or "").strip().upper(), hub.setup_code):
+                        time.sleep(0.5)
+                        return self._err(403, "That setup code is not right. It is printed on the hub's console.")
+                    if body.get("password") != body.get("confirm"):
+                        return self._err(400, "The two passwords are not the same.")
+                    create_org(hub.store, str(body.get("org") or ""), {"username": body.get("username"), "name": body.get("name"), "email": body.get("email")},
+                               password=str(body.get("password") or ""))
+                    hub.setup_code = None
+                    viewer, _ = authenticate(hub.store, body.get("username"), str(body.get("password") or ""))
+                    sid = hub.new_session(viewer)
+                    return self._json(200, viewer.as_dict(), {"Set-Cookie": f"adh_session={sid}; Max-Age={SESSION_HOURS * 3600}; {cookie_flags}"})
+                if url.path == "/auth/password":
+                    if hub.auth != "token":
+                        return self._err(400, "passwords are handled by the proxy")
+                    if not self._same_origin():
+                        return self._err(403, "cross-origin request refused")
+                    cookie = SimpleCookie(self.headers.get("Cookie", ""))
+                    sid = cookie["adh_session"].value if "adh_session" in cookie else None
+                    viewer = hub.session(sid)
+                    if not viewer:
+                        return self._err(401, "sign in first")
+                    body = json.loads(self._body() or b"{}")
+                    try:
+                        change_password(hub.store, viewer, str(body.get("new") or ""), body.get("current"))
+                    except PermissionError as exc:
+                        return self._err(403, str(exc))
+                    updated = Viewer(viewer.name, viewer.role, viewer.email, viewer.username, False)
+                    hub.drop_sessions(viewer.username or "")
+                    sid = hub.new_session(updated)
+                    return self._json(200, updated.as_dict(), {"Set-Cookie": f"adh_session={sid}; Max-Age={SESSION_HOURS * 3600}; {cookie_flags}"})
                 if url.path == "/auth/logout":
                     if not self._same_origin():
                         return self._err(403, "cross-origin request refused")
@@ -549,8 +865,10 @@ def make_handler(hub: Hub):
                     viewer = self._viewer()
                     if not viewer:
                         return self._err(401, "sign in first")
-                    if viewer.role != "admin":
-                        return self._err(403, "admins only")
+                    if viewer.must_change:
+                        return self._json(403, {"error": "Choose a new password first.", "change_password": True})
+                    if not viewer.manages:
+                        return self._err(403, "owners and admins only")
                     if not self._same_origin() or self.headers.get("X-Agentdrift") != "1":
                         return self._err(403, "cross-origin request refused")
                     body = json.loads(self._body() or b"{}")
@@ -561,10 +879,28 @@ def make_handler(hub: Hub):
                         return self._json(200, admin_revoke(hub.store, viewer, parts[1]))
                     if len(parts) == 3 and parts[0] == "machines" and parts[2] == "owner":
                         return self._json(200, admin_set_owner(hub.store, viewer, parts[1], body))
+                    if parts == ["org"]:
+                        return self._json(200, admin_rename_org(hub.store, viewer, body))
+                    if parts == ["accounts"]:
+                        return self._json(200, admin_create_account(hub.store, viewer, body))
+                    if len(parts) == 3 and parts[0] == "accounts":
+                        user = parts[1].lower()
+                        if parts[2] == "reset":
+                            result = admin_reset_password(hub.store, viewer, user)
+                        elif parts[2] == "group":
+                            result = admin_set_group(hub.store, viewer, user, body)
+                        elif parts[2] == "disable":
+                            result = admin_set_disabled(hub.store, viewer, user, body)
+                        else:
+                            return self._err(404, "not found")
+                        hub.drop_sessions(user)  # a changed account signs in again
+                        return self._json(200, result)
             except IngestError as exc:
                 return self._err(exc.status, str(exc))
             except LookupError as exc:
                 return self._err(404, str(exc))
+            except PermissionError as exc:
+                return self._err(403, str(exc))
             except (ValueError, OSError) as exc:
                 return self._err(400, str(exc))
             return self._err(404, "not found")
@@ -578,6 +914,9 @@ def serve(store: Store, host: str = "127.0.0.1", port: int = 8780, **kwargs: Any
     print(f"agentdrift hub on http://{host}:{httpd.server_address[1]}/  ({store.dialect}, auth={hub.auth})")
     if host not in {"127.0.0.1", "localhost", "::1"} and not hub.secure_cookies:
         print("  warning: listening beyond localhost without --secure-cookies; put the hub behind TLS.")
+    if hub.setup_code and hub.auth == "token":
+        print(f"  no organisation yet: open the hub and create it with setup code {hub.setup_code}")
+        print("  (or: agentdrift-fleet hub org create --name ... --owner ...)")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

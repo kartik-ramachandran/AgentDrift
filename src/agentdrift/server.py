@@ -255,16 +255,48 @@ def font_bytes(path: str) -> bytes | None:
 HUB_PATH = re.compile(r"^/hubapi(/v1/[A-Za-z0-9_./%-]*)$")
 
 
-def default_hub_url(ws: Workspace) -> str | None:
-    if ws.config.hub_url:
-        return ws.config.hub_url
-    if os.environ.get("AGENTDRIFT_HUB_URL"):
-        return os.environ["AGENTDRIFT_HUB_URL"]
+# This app's own settings. Only an admin (signed in through the hub) can change them in the app;
+# people in the user group sign in with the hub address an admin chose and cannot change it there.
+SETTINGS_PATH = Path.home() / ".agentdrift" / "app-settings.json"
+LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+def load_settings(path: Path | None = None) -> dict[str, Any]:
+    try:
+        data = json.loads((path or SETTINGS_PATH).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings(values: dict[str, Any], path: Path | None = None) -> None:
+    target = path or SETTINGS_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(values, indent=2), encoding="utf-8")
+    os.replace(tmp, target)
+
+
+def default_hub_url(ws: Workspace, settings_path: Path | None = None) -> str | None:
+    """The hub an admin set for this app, else the hub this machine's worker was enrolled with."""
+    configured = load_settings(settings_path).get("hub_url")
+    if configured:
+        return str(configured)
     worker = Path(os.environ.get("AGENTDRIFT_WORKER_HOME") or Path.home() / ".agentdrift-worker") / "config.json"
     try:
         return json.loads(worker.read_text(encoding="utf-8")).get("hub") or None
     except (OSError, ValueError):
         return None
+
+
+def hub_url_problem(url: str) -> str | None:
+    """Passwords only travel to a hub over HTTPS (plain HTTP is accepted on this machine only)."""
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc or parts.path not in ("", "/") or parts.query:
+        return "Enter the hub address, e.g. https://agentdrift.example.com"
+    if parts.scheme == "http" and parts.hostname not in LOOPBACK:
+        return "The hub must use HTTPS: passwords are sent to it."
+    return None
 
 
 class Session:
@@ -275,9 +307,26 @@ class Session:
     def reset(self) -> None:
         self.view: str | None = None      # "local" | "hub"
         self.who: str | None = None
-        self.role: str | None = None
+        self.role: str | None = None      # the hub group: user | auditor | admin (or "standalone")
         self.email: str | None = None
+        self.username: str | None = None
         self.hub_cookie: str | None = None
+        self.pending: dict[str, Any] | None = None  # signed in with a one-time password; must choose a new one
+
+    def org_name(self) -> str | None:
+        """The organisation's name, from the hub (cached per hub address)."""
+        if not self.hub_url:
+            return None
+        cached = getattr(self, "_org", None)
+        if cached and cached[0] == self.hub_url:
+            return cached[1]
+        try:
+            status, raw, _ = hub_call(self.hub_url, "GET", "/api/v1/org", timeout=4)
+            name = json.loads(raw).get("name") if status == 200 else None
+        except (OSError, ValueError):
+            return None
+        self._org = (self.hub_url, name)
+        return name
 
 
 def hub_call(base: str, method: str, path: str, cookie: str | None = None, body: bytes | None = None, timeout: float = 30) -> tuple[int, bytes, dict[str, str]]:
@@ -297,8 +346,8 @@ def hub_call(base: str, method: str, path: str, cookie: str | None = None, body:
 
 
 def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], denials: DenialFeed, session: Session | None = None,
-                 partner: Partner | None = None):
-    session = session or Session(default_hub_url(ws))
+                 partner: Partner | None = None, settings_path: Path | None = None):
+    session = session or Session(default_hub_url(ws, settings_path))
     partner = partner or Partner(engine_from_env(ws.config.partner), ws.config.partner_model)
 
     def handle_partner(_ws: Workspace, body: dict[str, Any]) -> Any:
@@ -382,41 +431,140 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
         def _reject(self, status: int, message: str) -> None:
             self._json(status, {"error": message})
 
+        @staticmethod
+        def _hub_error(status: int, raw: bytes) -> str:
+            try:
+                return json.loads(raw).get("error") or "sign-in failed"
+            except ValueError:
+                return f"the hub answered HTTP {status}"
+
+        def _hub_login(self, url: str, username: str, password: str) -> tuple[int, dict[str, Any], str | None]:
+            try:
+                status, raw, headers = hub_call(url, "POST", "/auth/login", body=json.dumps({"username": username, "password": password}).encode())
+            except (OSError, ValueError) as exc:
+                return HTTPStatus.BAD_GATEWAY, {"error": f"Could not reach the hub: {exc}"}, None
+            if status != 200:
+                return HTTPStatus.UNAUTHORIZED, {"error": self._hub_error(status, raw)}, None
+            cookie = re.search(r"adh_session=([^;]+)", headers.get("Set-Cookie", "") or "")
+            return HTTPStatus.OK, json.loads(raw), cookie.group(1) if cookie else None
+
+        def _finish(self, url: str, info: dict[str, Any], cookie: str | None) -> tuple[int, dict[str, Any]]:
+            """Signed in on the hub: admins and auditors get the fleet; the user group gets this machine."""
+            session.reset()
+            session.hub_url, session.username = url, info.get("username")
+            if info.get("role") in ("owner", "admin", "auditor") and cookie:
+                session.view, session.who, session.role, session.email, session.hub_cookie = "hub", info.get("who"), info.get("role"), info.get("email"), cookie
+                return HTTPStatus.OK, {"view": "hub", "who": session.who, "role": session.role}
+            if cookie:
+                hub_call(url, "POST", "/auth/logout", cookie, b"{}")
+            who = ws.who()
+            # Decisions are still recorded under this machine's identity and signed with its key.
+            session.view, session.who, session.role, session.email = "local", signing.display_name(who), "user", who.get("email")
+            return HTTPStatus.OK, {"view": "local", "who": session.who}
+
         def _signin(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
             kind = body.get("kind")
             if kind == "local":
+                # Only before an admin has connected this app to a hub: then everyone signs in.
+                if session.hub_url:
+                    return HTTPStatus.FORBIDDEN, {"error": "Sign in with your username and password."}
                 who = ws.who()
                 session.reset()
-                session.view, session.who, session.role, session.email = "local", signing.display_name(who), "user", who.get("email")
+                session.view, session.who, session.role, session.email = "local", signing.display_name(who), "standalone", who.get("email")
                 return HTTPStatus.OK, {"view": "local", "who": session.who}
-            if kind != "hub":
-                return HTTPStatus.BAD_REQUEST, {"error": "choose how to sign in"}
-            url = str(body.get("hub_url") or session.hub_url or "").strip().rstrip("/")
-            parts = urlparse(url)
-            if parts.scheme not in ("http", "https") or not parts.netloc:
-                return HTTPStatus.BAD_REQUEST, {"error": "enter the hub address, e.g. https://agentdrift.example.com"}
-            try:
-                status, raw, headers = hub_call(url, "POST", "/auth/login", body=json.dumps({"token": str(body.get("token", ""))}).encode())
-            except (OSError, ValueError) as exc:
-                return HTTPStatus.BAD_GATEWAY, {"error": f"could not reach the hub at {url}: {exc}"}
-            if status != 200:
+            if kind == "password":
+                url = session.hub_url
+                if not url:
+                    return HTTPStatus.BAD_REQUEST, {"error": "This app is not connected to a hub yet. Ask your admin to set it up."}
+                username, password = str(body.get("username") or "").strip(), str(body.get("password") or "")
+                if not username or not password:
+                    return HTTPStatus.BAD_REQUEST, {"error": "Enter your username and password."}
+                status, info, cookie = self._hub_login(url, username, password)
+                if status != HTTPStatus.OK:
+                    return status, info
+                if info.get("must_change"):
+                    session.reset()
+                    session.pending = {"url": url, "cookie": cookie, "who": info.get("who"), "username": info.get("username"), "setup": False}
+                    return HTTPStatus.OK, {"change_password": True, "who": info.get("who")}
+                return self._finish(url, info, cookie)
+            if kind == "setup":
+                # First run: an admin connects this app to the organisation's hub.
+                if session.hub_url and session.role not in ("owner", "admin"):
+                    return HTTPStatus.FORBIDDEN, {"error": "This app is already connected. An admin can change it in Settings."}
+                url = str(body.get("hub_url") or "").strip().rstrip("/")
+                problem = hub_url_problem(url)
+                if problem:
+                    return HTTPStatus.BAD_REQUEST, {"error": problem}
                 try:
-                    message = json.loads(raw).get("error") or "sign-in failed"
-                except ValueError:
-                    message = f"the hub answered HTTP {status}"
-                return HTTPStatus.UNAUTHORIZED, {"error": message}
-            info = json.loads(raw)
-            cookie = re.search(r"adh_session=([^;]+)", headers.get("Set-Cookie", "") or "")
-            session.reset()
-            session.hub_url = url
-            if info.get("role") in ("admin", "auditor") and cookie:
-                session.view, session.who, session.role, session.email, session.hub_cookie = "hub", info.get("who"), info.get("role"), info.get("email"), cookie.group(1)
-                return HTTPStatus.OK, {"view": "hub", "who": session.who, "role": session.role}
-            # A personal user token: people use this machine's view; deciding happens here, next to the files.
-            hub_call(url, "POST", "/auth/logout", cookie.group(1) if cookie else None, b"{}")
-            who = ws.who()
-            session.view, session.who, session.role, session.email = "local", signing.display_name(who), "user", who.get("email")
-            return HTTPStatus.OK, {"view": "local", "who": session.who, "note": "User tokens open this machine's view."}
+                    status, raw, _ = hub_call(url, "GET", "/api/v1/org", timeout=10)
+                    org = json.loads(raw) if status == 200 else None
+                except (OSError, ValueError):
+                    org = None
+                if org is None:
+                    return HTTPStatus.BAD_GATEWAY, {"error": f"No agentdrift hub answered at {url}."}
+                if not org.get("exists"):
+                    return HTTPStatus.CONFLICT, {"error": f"That hub has no organisation yet. Open {url} in a browser and create it first."}
+                status, info, cookie = self._hub_login(url, str(body.get("username") or "").strip(), str(body.get("password") or ""))
+                if status != HTTPStatus.OK:
+                    return status, info
+                if info.get("role") not in ("owner", "admin"):
+                    if cookie:
+                        hub_call(url, "POST", "/auth/logout", cookie, b"{}")
+                    return HTTPStatus.FORBIDDEN, {"error": "Only an owner or admin can connect this app to a hub."}
+                if info.get("must_change"):
+                    session.reset()
+                    session.pending = {"url": url, "cookie": cookie, "who": info.get("who"), "username": info.get("username"), "setup": True}
+                    return HTTPStatus.OK, {"change_password": True, "who": info.get("who")}
+                save_settings({**load_settings(settings_path), "hub_url": url}, settings_path)
+                return self._finish(url, info, cookie)
+            if kind == "new_password":
+                pending = session.pending
+                if not pending:
+                    return HTTPStatus.BAD_REQUEST, {"error": "Sign in again."}
+                new = str(body.get("new") or "")
+                if new != str(body.get("confirm") or ""):
+                    return HTTPStatus.BAD_REQUEST, {"error": "The two passwords are not the same."}
+                try:
+                    status, raw, headers = hub_call(pending["url"], "POST", "/auth/password", pending["cookie"], json.dumps({"new": new}).encode())
+                except (OSError, ValueError) as exc:
+                    return HTTPStatus.BAD_GATEWAY, {"error": f"Could not reach the hub: {exc}"}
+                if status != 200:
+                    return (HTTPStatus.UNAUTHORIZED if status == 401 else HTTPStatus.BAD_REQUEST), {"error": self._hub_error(status, raw)}
+                cookie = re.search(r"adh_session=([^;]+)", headers.get("Set-Cookie", "") or "")
+                if pending["setup"]:
+                    save_settings({**load_settings(settings_path), "hub_url": pending["url"]}, settings_path)
+                return self._finish(pending["url"], json.loads(raw), cookie.group(1) if cookie else None)
+            return HTTPStatus.BAD_REQUEST, {"error": "choose how to sign in"}
+
+        def _settings(self, body: dict[str, Any] | None) -> tuple[int, dict[str, Any]]:
+            """This app's settings: admins only (signed in through the hub)."""
+            if session.role not in ("owner", "admin") or session.view != "hub":
+                return HTTPStatus.FORBIDDEN, {"error": "Only owners and admins can change this app's settings."}
+            if body is None:
+                stored = load_settings(settings_path).get("hub_url")
+                return HTTPStatus.OK, {"hub_url": session.hub_url, "source": "settings" if stored else "worker enrollment" if session.hub_url else None,
+                                       "path": str(settings_path or SETTINGS_PATH)}
+            url = str(body.get("hub_url") or "").strip().rstrip("/")
+            problem = hub_url_problem(url)
+            if problem:
+                return HTTPStatus.BAD_REQUEST, {"error": problem}
+            try:
+                status, _, _ = hub_call(url, "GET", "/healthz", timeout=10)
+            except (OSError, ValueError) as exc:
+                return HTTPStatus.BAD_GATEWAY, {"error": f"No agentdrift hub answered at {url}: {exc}"}
+            if status != 200:
+                return HTTPStatus.BAD_GATEWAY, {"error": f"No agentdrift hub answered at {url} (HTTP {status})."}
+            save_settings({**load_settings(settings_path), "hub_url": url}, settings_path)
+            changed = url != session.hub_url
+            if changed:  # the admin's session belongs to the old hub: sign in again on the new one
+                if session.hub_cookie and session.hub_url:
+                    try:
+                        hub_call(session.hub_url, "POST", "/auth/logout", session.hub_cookie, b"{}")
+                    except (OSError, ValueError):
+                        pass
+                session.reset()
+                session.hub_url = url
+            return HTTPStatus.OK, {"hub_url": url, "signed_out": changed}
 
         def _relay(self, method: str) -> None:
             """Fleet view: pass the hub's read API (and admin actions) through, with the hub session kept here."""
@@ -457,9 +605,15 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                 who = ws.who()
                 return self._json(HTTPStatus.OK, {
                     "signed_in": session.view is not None, "view": session.view, "who": session.who, "role": session.role,
-                    "email": session.email, "hub_url": session.hub_url,
+                    "email": session.email, "username": session.username,
+                    "hub": urlparse(session.hub_url).netloc if session.hub_url else None,  # shown, not editable
+                    "hub_url": session.hub_url,
+                    "org": session.org_name() if session.view is None else None,
+                    "standalone": not session.hub_url, "pending": bool(session.pending),
                     "local": {"name": who.get("name"), "email": who.get("email"), "account": who.get("account")},
                 })
+            if self.path == "/api/settings":
+                return self._json(*self._settings(None))
             if self.path.startswith("/hubapi/"):
                 return self._relay("GET")
             if session.view != "local":
@@ -497,10 +651,11 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                         pass
                 session.reset()
                 return self._json(HTTPStatus.OK, {"ok": True})
-            handlers = {"/api/approve": handle_approve, "/api/reject": handle_reject, "/api/partner": handle_partner, "/api/signin": self._signin}
+            handlers = {"/api/approve": handle_approve, "/api/reject": handle_reject, "/api/partner": handle_partner, "/api/signin": self._signin,
+                        "/api/settings": self._settings}
             if self.path not in handlers:
                 return self._reject(HTTPStatus.NOT_FOUND, "not found")
-            if self.path != "/api/signin" and session.view != "local":
+            if self.path not in ("/api/signin", "/api/settings") and session.view != "local":
                 return self._json(HTTPStatus.UNAUTHORIZED, {"error": "sign in first", "signin": True})
             if not self.headers.get("Content-Type", "").startswith("application/json"):
                 return self._reject(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "expected application/json")
@@ -514,7 +669,7 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
             if not isinstance(body, dict):
                 return self._reject(HTTPStatus.BAD_REQUEST, "invalid request")
             try:
-                result = handlers[self.path](ws, body) if self.path != "/api/signin" else self._signin(body)
+                result = handlers[self.path](body) if self.path in ("/api/signin", "/api/settings") else handlers[self.path](ws, body)
                 if isinstance(result, tuple):
                     return self._json(*result)
             except DecisionRejected as exc:
@@ -529,13 +684,15 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
     return Handler
 
 
-def create_server(ws: Workspace, port: int = 8765, agent_logs: bool = False, hub_url: str | None = None) -> tuple[HTTPServer, str, str]:
+def create_server(ws: Workspace, port: int = 8765, agent_logs: bool = False, hub_url: str | None = None,
+                  settings_path: Path | None = None) -> tuple[HTTPServer, str, str]:
+    """`hub_url` overrides the admin's setting (tests and embedding only; the CLI has no such flag)."""
     token = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(16)
     port_ref = [port]
     denials = DenialFeed(ws, agent_logs)
-    session = Session(hub_url or default_hub_url(ws))
-    httpd = HTTPServer(("127.0.0.1", port), make_handler(ws, token, nonce, port_ref, denials, session))
+    session = Session(hub_url or default_hub_url(ws, settings_path))
+    httpd = HTTPServer(("127.0.0.1", port), make_handler(ws, token, nonce, port_ref, denials, session, settings_path=settings_path))
     port_ref[0] = httpd.server_address[1]
     return httpd, f"http://127.0.0.1:{port_ref[0]}/", token
 

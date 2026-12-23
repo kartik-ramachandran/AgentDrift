@@ -35,10 +35,6 @@ live_mcp: false
 # (reads local session transcripts; only tool, redacted command preview, reason, time, project).
 agent_logs: false
 
-# The organisation's fleet hub. Admins and auditors who sign in to this app with their hub token
-# see the fleet; everyone else sees this machine. Defaults to the hub this machine's worker reports to.
-# hub_url: https://agentdrift.example.com
-
 # Review partner: on a pending change, Claude explains what changed and why it matters, and drafts
 # a decision note for you to edit. It never approves or rejects. Only runs when you press "Brief me".
 #   auto: the Claude CLI if installed, else the Claude API      cli: the Claude CLI signed in here
@@ -69,7 +65,6 @@ class Config:
     overrides: list[Override] = field(default_factory=list)
     signing_key: str | None = None
     agent_logs: bool = False
-    hub_url: str | None = None
     partner: str = "auto"
     partner_model: str | None = None
 
@@ -101,7 +96,6 @@ class Config:
             overrides=overrides,
             signing_key=str(data["signing_key"]) if data.get("signing_key") else None,
             agent_logs=bool(data.get("agent_logs", False)),
-            hub_url=str(data["hub_url"]) if data.get("hub_url") else None,
             partner=_partner(path, data.get("partner", "auto")),
             partner_model=str(data["partner_model"]) if data.get("partner_model") else None,
         )

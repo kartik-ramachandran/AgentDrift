@@ -84,11 +84,11 @@ Common flags: `--root DIR`, `--dir STATE_DIR`, `--user`, `--live-mcp`.
 
 ## Dashboard (`agentdrift serve`)
 
-**One app, with sign-in.** Open it and choose how to sign in:
+**One app, with sign-in.** Connected to an organisation's [fleet hub](fleet/README.md), everyone signs in with their **username and password**, and their group decides what they get:
 
-- **Continue as yourself (this machine)**: the local view. Review and decide on this machine's agent changes, next to the files.
-- **Admin or auditor**: enter your fleet-hub token and the same app shows the whole fleet (timeline, machines, denials, integrity and, for admins, People & access). The app signs in to the hub for you and relays its data; the hub session stays inside the local app, so your browser never holds hub credentials.
-- **Where the hub address comes from:** `agentdrift serve --hub URL`, `hub_url` in `.agentdrift/config.yaml`, or the hub this machine's worker reports to. You can also type it on the sign-in screen.
+- **User:** the local view. Review and decide on this machine's agent changes, next to the files. Decisions are still recorded under this machine's git identity and signed with its SSH key.
+- **Admin and owner:** the whole fleet (timeline, machines, denials, integrity, People & access, admin log) and this app's **Settings**. The app signs in to the hub for you and relays its data; the hub session stays inside the local app, so your browser never holds hub credentials.
+- **The hub address is a setting, not a choice at sign-in.** The first time, an owner or admin connects the app to the hub (address, then their own username and password); it is saved in `~/.agentdrift/app-settings.json` and shown read-only on the sign-in screen. Only owners and admins can change it, under Settings. Until then, the app works on this machine alone without a sign-in. It defaults to the hub this machine's worker was enrolled with.
 
 
 A local web app with five pages:
