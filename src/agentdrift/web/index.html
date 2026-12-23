@@ -717,8 +717,6 @@ td.t-right { text-align: right; white-space: nowrap; }
 .pw input { padding-right: 46px !important; }
 .pw .peek { position: absolute; right: 6px; top: 50%; translate: 0 -50%; border: 0; background: none; }
 .btn.wide { width: 100%; margin-top: 10px; padding: 12px 16px; }
-.hub-line { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 16px; color: var(--faint); font-size: 12px; }
-.hub-line b { color: var(--muted); font-weight: 650; }
 .pw-meter { height: 4px; margin-top: 8px; border-radius: 4px; background: var(--panel-3); overflow: hidden; }
 .pw-meter i { display: block; height: 100%; width: 0; border-radius: 4px; transition: width .35s var(--spring), background .2s; }
 .pw-meter[data-score="1"] i { width: 25%; background: var(--crit); } .pw-meter[data-score="2"] i { width: 50%; background: var(--high); }
@@ -3041,9 +3039,6 @@ function busy(btn, on) {
   if (on && !lb) btn.prepend(h("span", { class: "loading-bars", "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i")));
   if (!on && lb) lb.remove();
 }
-function hubLine(host) {
-  return h("div", { class: "hub-line" }, icon("lock", "i xs"), h("span", {}, "Signs in through ", h("b", { text: host }), ". Set by your admin."));
-}
 /** Choose a new password after signing in with a one-time one. `submit(new, confirm)` -> { ok, error }. */
 function newPasswordSheet(who, submit) {
   const err = h("div", { class: "error", role: "alert" });
@@ -3117,7 +3112,7 @@ async function showSignIn(message = "") {
     if (mode === "create") {
       const form = createOrgForm({ submit: (body) => signIn({ kind: "signup", ...body }) });
       signinShell(h("h2", { text: "Create an organisation" }), tabs,
-        h("p", {}, "Start your own organisation on this hub. You become its owner, then add the admins and users who should see your machines."), ...form.nodes, hubLine(s.hub));
+        h("p", {}, "Start your own organisation on this hub. You become its owner, then add the admins and users who should see your machines."), ...form.nodes);
       requestAnimationFrame(() => placeThumbs($("login")));
       return form.focus();
     }
@@ -3129,8 +3124,7 @@ async function showSignIn(message = "") {
       h("p", {}, "Use your work email and password. Users review this machine's agent changes; admins and owners also see their organisation's fleet, people and settings."),
       h("label", { class: "lbl", text: "Email" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
       h("div", { style: { height: "12px" } }), err, btn,
-      s.signup ? h("div", { class: "alt-line" }, "New here? ", h("button", { class: "link", type: "button", onclick: () => { SIGNIN.mode = "create"; rerender(); } }, "Create an organisation")) : null,
-      hubLine(s.hub));
+      s.signup ? h("div", { class: "alt-line" }, "New here? ", h("button", { class: "link", type: "button", onclick: () => { SIGNIN.mode = "create"; rerender(); } }, "Create an organisation")) : null);
     requestAnimationFrame(() => placeThumbs($("login")));
     return user.focus();
   }

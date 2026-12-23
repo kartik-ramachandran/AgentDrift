@@ -657,8 +657,10 @@ def admin_rename_org(store: Store, actor: "Viewer", body: dict[str, Any]) -> dic
 
 class Hub:
     def __init__(self, store: Store, auth: str = "token", proxy_header: str = "X-MS-CLIENT-PRINCIPAL-NAME",
-                 secure_cookies: bool = False, admins: list[str] | None = None, auditors: list[str] | None = None, signup: bool = True):
+                 secure_cookies: bool = False, admins: list[str] | None = None, auditors: list[str] | None = None, signup: bool = True,
+                 trust_proxy: bool = False):
         self.store = store
+        self.trust_proxy = trust_proxy  # behind an ingress (Azure Container Apps, a reverse proxy): the client is in X-Forwarded-For
         self.auth = auth
         self.proxy_header = proxy_header
         self.secure_cookies = secure_cookies
@@ -772,6 +774,15 @@ def make_handler(hub: Hub):
                 return hub.proxy_viewer(self.headers.get(hub.proxy_header))
             cookie = SimpleCookie(self.headers.get("Cookie", ""))
             return hub.session(cookie["adh_session"].value if "adh_session" in cookie else None)
+
+        def _client(self) -> str:
+            """The visitor's address. Behind a trusted ingress every connection comes from the proxy, so take the
+            address it appended to X-Forwarded-For (the last entry: anything before it was sent by the client)."""
+            if hub.trust_proxy:
+                last = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+                if last:
+                    return last
+            return self.client_address[0]
 
         def _same_origin(self) -> bool:
             origin = self.headers.get("Origin")
@@ -899,7 +910,7 @@ def make_handler(hub: Hub):
                     body = json.loads(self._body() or b"{}")
                     if body.get("password") != body.get("confirm"):
                         return self._err(400, "The two passwords are not the same.")
-                    if not hub.signup_allowed(self.client_address[0]):
+                    if not hub.signup_allowed(self._client()):
                         return self._err(429, "Too many organisations created from here. Try again later.")
                     email = body.get("email") or body.get("username")
                     create_org(hub.store, str(body.get("org") or ""), {"email": email, "name": body.get("name")}, password=str(body.get("password") or ""))

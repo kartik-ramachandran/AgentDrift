@@ -94,6 +94,33 @@ def test_sign_up_can_be_switched_off_and_is_rate_limited(store):
     assert all(hub.signup_allowed("10.0.0.1") for _ in range(5)) and not hub.signup_allowed("10.0.0.1") and hub.signup_allowed("10.0.0.2")
 
 
+@pytest.mark.parametrize("trust", [False, True])
+def test_behind_an_ingress_the_limit_is_per_visitor(store, trust):
+    """Azure Container Apps (or any reverse proxy): every connection comes from the ingress, which appends
+    the visitor's address to X-Forwarded-For. With --trust-proxy that last entry is the visitor; a value
+    the visitor typed in front of it changes nothing."""
+    hub = Hub(store, trust_proxy=trust)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(hub))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    host = f"127.0.0.1:{httpd.server_address[1]}"
+
+    def sign_up(n, forwarded):
+        conn = http.client.HTTPConnection(host, timeout=30)
+        body = {"org": f"Org {n}", "name": "Owner", "email": f"owner{n}@org{n}.example", "password": GOOD, "confirm": GOOD}
+        conn.request("POST", "/auth/signup", body=json.dumps(body),
+                     headers={"Host": host, "Origin": f"http://{host}", "Content-Type": "application/json", "X-Forwarded-For": forwarded})
+        return conn.getresponse().status
+
+    try:
+        # one visitor, rotating a fake address in front of the one the ingress added: still one visitor
+        first = [sign_up(i, f"198.51.100.{i}, 203.0.113.7") for i in range(6)]
+        assert first == [200] * 5 + [429]
+        # a different visitor behind the same ingress
+        assert sign_up(6, "203.0.113.8") == (200 if trust else 429)
+    finally:
+        httpd.shutdown(); httpd.server_close()
+
+
 def test_organisations_never_see_or_touch_each_other(hubsrv, tmp_path):
     from test_fleet import make_repo, report_for
     from agentdrift_fleet.hub import find_token

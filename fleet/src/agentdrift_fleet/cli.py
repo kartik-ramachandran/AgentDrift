@@ -59,6 +59,9 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--admins", default="", help="--auth proxy: comma-separated emails that get the admin role")
     s.add_argument("--auditors", default="", help="--auth proxy: comma-separated emails that get the auditor role (everyone else is a user)")
     s.add_argument("--no-signup", action="store_true", help="don't let people create organisations from the sign-in screen")
+    s.add_argument("--trust-proxy", action="store_true", default=os.environ.get("AGENTDRIFT_HUB_TRUST_PROXY", "").lower() in {"1", "true", "yes"},
+                   help="behind an ingress such as Azure Container Apps: read the visitor's address from X-Forwarded-For "
+                        "(only when every request passes through that proxy); env AGENTDRIFT_HUB_TRUST_PROXY=1"),
     s.set_defaults(func=cmd_hub_serve)
     s = hub.add_parser("token", parents=[db], help="create, list or revoke tokens")
     s.add_argument("action", choices=["create", "list", "revoke"])
@@ -125,7 +128,8 @@ def cmd_hub_serve(args: argparse.Namespace) -> int:
     store.init()
     split = lambda v: [x.strip() for x in v.split(",") if x.strip()]  # noqa: E731
     return serve(store, args.host, args.port, auth=args.auth, proxy_header=args.proxy_header, secure_cookies=args.secure_cookies,
-                 admins=split(args.admins), auditors=split(args.auditors), signup=not args.no_signup)
+                 admins=split(args.admins), auditors=split(args.auditors), signup=not args.no_signup,
+                 trust_proxy=args.trust_proxy)
 
 
 def cmd_hub_token(args: argparse.Namespace) -> int:
