@@ -15,6 +15,7 @@ classifiers = ["License :: OSI Approved :: GNU Affero General Public License v3 
 [project.optional-dependencies]
 test = ["pytest>=7"]
 partner = ["anthropic>=0.92"]
+desktop = ["pystray>=0.19", "Pillow>=10"]
 
 [project.scripts]
 agentdrift = "agentdrift.cli:main"

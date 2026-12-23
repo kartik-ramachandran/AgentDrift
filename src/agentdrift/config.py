@@ -42,6 +42,11 @@ agent_logs: false
 # partner: auto
 # partner_model: claude-opus-5-5   # default: "opus" for the CLI, claude-opus-5-5 for the API
 
+# Desktop agent (`agentdrift desktop`): raise a notification when a new change at or above this
+# severity needs review. One of: critical, high, medium, low, info, off. The tray icon always counts
+# everything waiting; this only decides what is worth interrupting someone for.
+notify_on: high
+
 # Surface ids (glob) to leave out entirely, e.g. "memory:docs/**".
 ignore: []
 
@@ -67,6 +72,7 @@ class Config:
     agent_logs: bool = False
     partner: str = "auto"
     partner_model: str | None = None
+    notify_on: Severity | None = Severity.HIGH   # None: the desktop agent never notifies
 
     @classmethod
     def load(cls, path: Path) -> "Config":
@@ -98,7 +104,17 @@ class Config:
             agent_logs=bool(data.get("agent_logs", False)),
             partner=_partner(path, data.get("partner", "auto")),
             partner_model=str(data["partner_model"]) if data.get("partner_model") else None,
+            notify_on=_notify_on(path, data.get("notify_on", "high")),
         )
+
+
+def _notify_on(path: Path, value: Any) -> Severity | None:
+    if value is False or str(value).strip().lower() in {"off", "none", "never"}:
+        return None
+    try:
+        return Severity.parse(value)
+    except ValueError:
+        raise ValueError(f"{path}: notify_on must be one of critical, high, medium, low, info, off") from None
 
 
 def _partner(path: Path, value: Any) -> str:

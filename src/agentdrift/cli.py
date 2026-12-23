@@ -93,6 +93,17 @@ def _parser() -> argparse.ArgumentParser:
                    help="also show tool calls Claude Code / Copilot recorded as denied (reads local session transcripts)")
     p.set_defaults(func=cmd_serve)
 
+    p = sub.add_parser("desktop", parents=[common], help="tray icon that watches for drift and notifies you (never decides)")
+    p.add_argument("--port", type=int, default=8765, help="dashboard port on 127.0.0.1 the notifications open (default: 8765)")
+    p.add_argument("--interval", type=int, default=300, help="seconds between scans (default: 300, at least 30)")
+    p.add_argument("--agent-logs", action="store_true", default=None, help="also show runtime denials in the dashboard it hosts")
+    p.add_argument("--install", action="store_true", help="start it at every Windows sign-in, start it now in the background, and open the app")
+    p.add_argument("--hub", metavar="URL", help="first setup only: the organisation's hub people sign in through (later: Settings)")
+    p.add_argument("--open", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--uninstall", action="store_true", help="stop starting it at sign-in, then exit")
+    p.add_argument("--once", action="store_true", help="scan once, print what it would notify about, and exit")
+    p.set_defaults(func=cmd_desktop)
+
     p = sub.add_parser("scan", parents=[common], help="print the current inventory of agent surfaces")
     p.add_argument("--format", choices=["text", "json"], default="text")
     p.set_defaults(func=cmd_scan)
@@ -233,6 +244,44 @@ def cmd_serve(args: argparse.Namespace) -> int:
     ws = _workspace(args)
     agent_logs = ws.config.agent_logs if args.agent_logs is None else args.agent_logs
     return serve(ws, port=args.port, open_browser=not args.no_browser, agent_logs=agent_logs)
+
+
+def cmd_desktop(args: argparse.Namespace) -> int:
+    from . import desktop
+
+    if args.uninstall:
+        desktop.set_startup(False)
+        print("agentdrift desktop will no longer start when you sign in.")
+        return EXIT_OK
+    if args.hub:
+        try:
+            done = desktop.connect_hub(args.hub)
+        except ValueError as exc:
+            print(f"agentdrift desktop: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        if done == "connected":
+            print(f"This app now signs in through {args.hub.rstrip('/')}.")
+    if args.root == Path(".") and (args.install or args.open):
+        # installed for the whole computer: watch this person's own agent config, not whatever folder the installer ran in
+        desktop.MACHINE_ROOT.mkdir(parents=True, exist_ok=True)
+        args.root, args.user = desktop.MACHINE_ROOT, True
+    ws = _workspace(args)
+    if args.once:
+        return desktop.run_once(ws)
+    # the same options again when it starts at sign-in
+    again = [*(["--user"] if args.user else []), *(["--live-mcp"] if args.live_mcp else []), *(["--dir", str(args.dir.resolve())] if args.dir else []),
+             *(["--port", str(args.port)] if args.port != 8765 else []), *(["--interval", str(args.interval)] if args.interval != 300 else []),
+             *(["--agent-logs"] if args.agent_logs else [])]
+    if args.install:
+        desktop.set_startup(True, desktop.startup_command(ws.root, again))
+        desktop.start_detached(desktop.startup_argv(ws.root, [*again, "--open"]))
+        print("agentdrift is running: look for its icon by the clock. It starts again whenever you sign in to Windows.")
+        print("Sign in in the browser window that opens.")
+        return EXIT_OK
+    agent_logs = ws.config.agent_logs if args.agent_logs is None else args.agent_logs
+    agent = desktop.DesktopAgent(ws, port=args.port, interval=args.interval, agent_logs=agent_logs, startup_args=again)
+    agent.open_on_start = args.open
+    return agent.run()
 
 
 def cmd_scan(args: argparse.Namespace) -> int:

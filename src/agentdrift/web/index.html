@@ -162,6 +162,7 @@ main.page:focus { box-shadow: none !important; }
 .btn:active:not(:disabled) { transform: translateY(0) scale(.97); transition-duration: .08s; }
 .btn:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
 .btn.sm { padding: 6px 12px; font-size: 12.5px; border-radius: 11px; }
+a.btn { text-decoration: none; }
 .btn.primary { color: var(--ink); border-color: transparent; background: var(--glint); background-size: 260% 100%; background-position: 100% 0; box-shadow: 0 10px 28px -10px rgba(82,224,177,.8), inset 0 1px 0 rgba(255,255,255,.6); font-weight: 750; }
 .btn.primary:hover:not(:disabled) { background-position: 0 0; border-color: transparent; box-shadow: 0 16px 36px -12px rgba(82,224,177,.9), inset 0 1px 0 rgba(255,255,255,.6); }
 .btn.approve { color: #fff; border-color: transparent; background: linear-gradient(100deg, #0a8f3c 40%, #3fd17a 50%, #0a8f3c 60%); background-size: 260% 100%; background-position: 100% 0; box-shadow: 0 10px 26px -10px rgba(10,143,60,.7), inset 0 1px 0 rgba(255,255,255,.22); font-weight: 750; }
@@ -797,6 +798,11 @@ body.landing .stage { position: absolute; height: var(--land-h, 100vh); border-r
 .l-step .n { font-family: var(--display); font-size: 64px; font-weight: 800; line-height: 1; letter-spacing: -.04em; background: linear-gradient(135deg, var(--brand), var(--mint)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .l-step h3 { margin: 18px 0 8px; font-size: 22px; letter-spacing: -.3px; }
 .l-step p { margin: 0; color: var(--muted); }
+.l-step code { display: block; margin-top: 14px; padding: 9px 12px; border-radius: 12px; background: var(--bg-soft); border: 1px solid var(--line); font-size: 12px; overflow-wrap: anywhere; }
+.l-step .art { margin-top: 16px; }
+.l-alt { margin-top: 14px; font-size: 14px; color: rgba(236,235,255,.72); }
+.l-alt .link { color: var(--mint); }
+.l-final .l-alt { color: var(--muted); } .l-final .l-alt .link { color: var(--accent); }
 
 .l-bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; margin-top: 40px; }
 .l-tile { grid-column: span 2; position: relative; padding: 26px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--shadow); min-height: 230px; display: flex; flex-direction: column; }
@@ -991,7 +997,7 @@ const ICONS = {
   medium: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z", "M12 8v4", "M12 16h.01"],
   low: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z", "M12 16v-4", "M12 8h.01"],
   info: ["M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"],
-  arrow: ["M5 12h14", "m12 5 7 7-7 7"], chevron: ["m9 18 6-6-6-6"], back: ["m15 18-6-6 6-6"],
+  arrow: ["M5 12h14", "m12 5 7 7-7 7"], download: ["M12 3v12", "m7 10 5 5 5-5", "M5 21h14"], chevron: ["m9 18 6-6-6-6"], back: ["m15 18-6-6 6-6"],
   terminal: ["m4 17 6-6-6-6", "M12 19h8"],
   shieldx: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", "m9.5 9.5 5 5", "m14.5 9.5-5 5"],
   shieldok: ["M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z", "m9 12 2 2 4-4"],
@@ -1521,15 +1527,23 @@ function showLanding() {
     h("button", { class: "btn primary", type: "button", onclick: enter(primary.mode) }, primary.label, arrow()),
     secondary ? h("button", { class: "btn", type: "button", onclick: enter(secondary.mode) }, big ? icon(secondary.mode === "create" ? "sparkles" : "key", "i sm") : null, secondary.label) : null,
   ];
+  // On an organisation's hub, people download the desktop agent and then sign in.
+  const dl = !c.signedIn && c.download;
+  const download = () => h("a", { class: "btn primary", href: c.download, download: "agentdrift-setup.ps1" }, icon("download", "i sm"), "Download for Windows");
+  const heroButtons = () => dl
+    ? [download(), h("button", { class: "btn", type: "button", onclick: enter("signin") }, icon("key", "i sm"), "Sign in")]
+    : buttons(true);
+  const createLine = () => dl && c.signup
+    ? h("div", { class: "l-alt" }, "Starting a new organisation? ", h("button", { class: "link", type: "button", onclick: enter("create"), text: "Create one" })) : null;
 
   const nav = h("header", { class: "l-nav", id: "l-nav" },
     h("a", { class: "brand", href: "#/welcome", "aria-label": "agentdrift home", onclick: (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: REDUCED ? "auto" : "smooth" }); } },
       h("img", { class: "logo", src: LOGO, alt: "" }), h("b", { text: "agentdrift" })),
     h("nav", { class: "links", "aria-label": "On this page" },
-      [["How it works", "l-how"], ["Coverage", "l-cover"], ["Features", "l-feat"], ["Security", "l-sec"]].map(([t, id]) => h("button", { type: "button", onclick: to(id), text: t }))),
+      [...(dl ? [["Get the agent", "l-get"]] : []), ["How it works", "l-how"], ["Coverage", "l-cover"], ["Features", "l-feat"], ["Security", "l-sec"]].map(([t, id]) => h("button", { type: "button", onclick: to(id), text: t }))),
     h("div", { class: "right" },
       c.signedIn ? h("span", { class: "who" }, AVATAR_(c.name || "You", "sm"), h("span", { text: c.org ? `${shortName(c.name || "")} · ${c.org}` : shortName(c.name || "") })) : null,
-      ...buttons(false)));
+      ...(dl ? [h("button", { class: "btn", type: "button", onclick: enter("signin") }, "Sign in"), download()] : buttons(false))));
 
   // the hero picture: an example drift card over the radar
   const example = [
@@ -1556,7 +1570,7 @@ function showLanding() {
       h("span", { class: "l-eyebrow" }, h("span", { class: "dot" }), "Agent change detector · self-hosted"),
       h("h1", {}, "Know the moment your agents ", h("span", { class: "shine", text: "drift" }), "."),
       h("p", { class: "lede", text: "agentdrift records what your coding agents are allowed to do, then flags every change to their tools, prompts and permissions, graded by risk, until a person approves it on purpose." }),
-      h("div", { class: "l-cta" }, ...buttons(true)),
+      h("div", { class: "l-cta" }, ...heroButtons()), createLine(),
       h("div", { class: "l-trust" }, [["shieldok", "Never auto-approves"], ["key", "SSH-signed decisions"], ["lock", "Append-only audit trail"]].map(([i, t]) => h("span", {}, icon(i, "i xs"), t)))),
     show);
 
@@ -1593,6 +1607,19 @@ function showLanding() {
   const page = h("div", { class: "landing-page", id: "landing" },
     nav, hero,
     h("main", { class: "l-wrap" },
+      dl ? h("section", { class: "l-sec", id: "l-get" },
+        reveal(h("span", { class: "l-kick" }, icon("download", "i xs"), "Get the desktop agent")),
+        reveal(h("h2", { text: "Download it, sign in, and it keeps watch." }), 1),
+        reveal(h("p", { class: "l-sub", text: "The agent sits by the clock and tells you when an agent's tools, prompts or permissions change on your computer, so you don't have to remember to look. It never approves anything for you." }), 2),
+        h("div", { class: "l-steps" },
+          reveal(h("div", { class: "l-step glow" }, h("div", { class: "n", text: "01" }), h("h3", { text: "Download" }),
+            h("p", { text: "Get the installer from this page. It already knows your organisation's hub, so there is nothing to set up." }),
+            h("div", { class: "art" }, download())), 0),
+          reveal(h("div", { class: "l-step glow" }, h("div", { class: "n", text: "02" }), h("h3", { text: "Run it" }),
+            h("p", { text: "In the folder you saved it to. It installs agentdrift for you alone (no admin rights) and needs Python 3.10 or later." }),
+            h("code", { text: "powershell -ExecutionPolicy Bypass -File .\\agentdrift-setup.ps1" })), 1),
+          reveal(h("div", { class: "l-step glow" }, h("div", { class: "n", text: "03" }), h("h3", { text: "Sign in" }),
+            h("p", { text: "agentdrift opens in your browser: sign in with your work email and password. From then on the icon by the clock counts what needs your review." })), 2))) : null,
       h("section", { class: "l-sec", id: "l-how" },
         reveal(h("span", { class: "l-kick" }, icon("history", "i xs"), "How it works")),
         reveal(h("h2", { text: "Approve once. Hear about every change after." }), 1),
@@ -1613,7 +1640,7 @@ function showLanding() {
         h("div", { class: "grid4" }, principles.map(([i, t, s]) => h("div", {}, icon(i), h("b", { text: t }), h("span", { text: s })))))),
       h("section", { class: "l-final" },
         reveal(h("h2", {}, "Approve what your agents can do. ", h("span", { class: "muted", text: "Know when it changes." }))),
-        reveal(h("div", { class: "l-cta" }, ...buttons(true)), 1)),
+        reveal(h("div", { class: "l-cta" }, ...heroButtons()), 1), createLine()),
       h("footer", { class: "l-foot" },
         h("span", { class: "brand" }, h("img", { class: "logo", src: LOGO, alt: "" }), h("b", { text: "agentdrift" })),
         h("span", { text: "Agent change detector" }), h("span", { text: "AGPL-3.0 · self-hosted" }),
@@ -2564,7 +2591,7 @@ const HubApp = (() => {
     if (!me.who || (me.must_change && HOST === "hub")) {
       let org = null;
       try { org = await (await fetch("/api/v1/org", { credentials: "same-origin" })).json(); } catch (_) { org = null; }
-      Landing.ctx = { signedIn: false, signup: !org || org.signup !== false,
+      Landing.ctx = { signedIn: false, signup: !org || org.signup !== false, download: (org && org.download) || null,
         enter: (mode) => { SIGNIN.mode = mode === "create" ? "create" : "signin"; history.replaceState(null, "", "#/"); leaveLanding(); login(); } };
       if (!me.who && landingFirst()) return showLanding();
       return login();

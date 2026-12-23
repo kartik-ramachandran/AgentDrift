@@ -28,42 +28,7 @@ Drift needs review: 5 change(s) at or above 'high'.
 
 ## Architecture
 
-```mermaid
-flowchart TB
-  subgraph machine["Each developer machine"]
-    direction LR
-    agents["Agent config<br/>Claude Code · Managed Agents · MCP<br/>GitHub Copilot · M365 Copilot · Ollama"]
-    logs["Agent logs, opt-in<br/>runtime denials, redacted"]
-    scan["agentdrift scan / check<br/>collectors → risk-graded diff"]
-    state[".agentdrift/ in the repo<br/>approved baseline, history,<br/>SSH-signed decisions"]
-    person(["A person<br/>signs in with email + password"])
-    app["agentdrift serve<br/>one app: landing page,<br/>review, history, fleet"]
-    partner["Review partner, optional<br/>Claude CLI or API key<br/>drafts notes, never decides"]
-    worker["agentdrift-fleet worker<br/>scheduled reports,<br/>outbox when offline"]
-    agents --> scan
-    logs --> scan
-    scan <--> state
-    scan --> app
-    person --> app
-    app -->|"approve / reject<br/>a deliberate click"| state
-    app -.-> partner
-    scan --> worker
-  end
-
-  ci["CI: agentdrift check<br/>blocks unapproved drift"]
-  state -->|"git push"| ci
-
-  subgraph hub["Fleet hub, optional"]
-    direction LR
-    ingress["HTTPS ingress<br/>e.g. Azure Container Apps"]
-    hubsrv["agentdrift-fleet hub<br/>ingest, audit UI, People & access<br/>organisations: owner / admin / user"]
-    db[("PostgreSQL<br/>append-only,<br/>hash-chained trail")]
-    ingress --> hubsrv --> db
-  end
-
-  worker -->|"reports, worker token"| ingress
-  app -->|"fleet view for owners and admins<br/>hub address set in Settings"| ingress
-```
+<p align="center"><img src="docs/architecture.svg" alt="agentdrift architecture: on each machine, collectors scan agent config and logs, compare it with the approved baseline in .agentdrift/, and the app and desktop agent bring changes to a person, who approves or rejects them; CI checks the same baseline; an optional self-hosted fleet hub records reports in PostgreSQL" width="100%"></p>
 
 - **On each machine**, collectors read every agent's configuration (and, if you opt in, the denials in its logs) and compare it with the approved baseline in `.agentdrift/`. Every difference is graded by risk.
 - **A person decides** in the app or the CLI. Each approval or rejection is a deliberate action, signed with that person's SSH key and kept in the history. Nothing is ever approved automatically.
@@ -75,6 +40,7 @@ flowchart TB
 
 | You are… | Use | What you get |
 |---|---|---|
+| **Someone who won't remember to look** | the [desktop agent](#desktop-agent), downloaded from the organisation's hub | An icon by the clock that counts what's waiting, and a notification when a risky change appears. One click opens the review. |
 | **A developer on your own** | `agentdrift scan`, `approve`, `serve` | A record of what your agents may do, and a dashboard that shows each change before you accept it. No hub, no sign-up: choose **This machine** on first run. |
 | **A team sharing a repo** | commit `.agentdrift/`, add [examples/github-workflow.yml](examples/github-workflow.yml), `agentdrift signers add` | Pull requests that widen an agent's permissions fail until someone on the allowed-signers list approves them. Reviewers see the exact diff in the job summary. |
 | **An organisation** | the [fleet hub](fleet/README.md) + a worker on each machine | One place to audit every machine: a timeline of agent changes, decisions, denials and a verifiable integrity check. Owners add admins and users by email. |
@@ -85,7 +51,7 @@ flowchart TB
 1. **Run the hub** on your own infrastructure: the [Dockerfile](fleet/deploy/Dockerfile) behind HTTPS, for example on Azure Container Apps, with PostgreSQL. See [fleet/README.md](fleet/README.md#production).
 2. **Create the organisation:** open the hub's address and choose **Create an organisation**. You become its owner.
 3. **Add people** on People & access. Each gets a one-time password and chooses their own at first sign-in.
-4. **Connect machines:** on each machine an owner or admin chooses **Join** in `agentdrift serve` and enters the hub address once. After that, everyone there signs in with email and password and never sees the address. Then enroll the worker: `agentdrift-fleet worker enroll --hub https://… && agentdrift-fleet worker schedule --apply`.
+4. **Get people set up:** send them the hub's address. On its landing page they choose **Download for Windows**, run the installer and sign in with their email and password. That's all: the [desktop agent](#desktop-agent) comes with the hub's address built in, so nobody types it. To connect a machine by hand instead, an owner or admin chooses **Join** in `agentdrift serve`. For fleet reports, also enroll the worker: `agentdrift-fleet worker enroll --hub https://… && agentdrift-fleet worker schedule --apply`.
 5. **Review and audit:** users approve or reject changes on their machines. Owners, admins and auditors follow the fleet on the hub.
 
 ## What it watches
@@ -140,6 +106,7 @@ To try it without a project of your own, run it inside `examples/demo`. Its `too
 | `agentdrift history [--surface GLOB] [--format json]` | Approvals and rejections, newest first |
 | `agentdrift signers add\|list` | Manage who may approve (`.agentdrift/allowed_signers`) |
 | `agentdrift serve [--port 8765] [--agent-logs] [--no-browser]` | The review dashboard (see below) |
+| `agentdrift desktop [--install] [--uninstall] [--hub URL] [--interval 300] [--once]` | The [desktop agent](#desktop-agent): a tray icon that watches for drift and notifies you |
 | `agentdrift init` | Write `.agentdrift/config.yaml` with every option documented |
 
 Common flags: `--root DIR`, `--dir STATE_DIR`, `--user`, `--live-mcp`.
@@ -180,6 +147,26 @@ Open a pending change and press **Brief me**: Claude reads the change and, in th
 - **What is sent, and only when you press the button:** that change's findings, diffs and configuration, with secret-looking values masked to `•••`, plus a few of your own earlier notes for tone. Repository content is framed as data to review, so an agent prompt that tries to talk the reviewer into approving is called out rather than obeyed.
 
 Agent denials are opt-in (`--agent-logs` or `agent_logs: true`) because they come from your local session transcripts. The dashboard keeps only the tool, a redacted preview of up to 160 characters (secret-looking values become `•••`), the reason, the time and the project, never conversation text. Nothing leaves the machine.
+
+## Desktop agent
+
+For people who won't open a dashboard on their own: a small agent that sits by the clock, keeps watch and nudges.
+
+- **The icon** shows the logo with a badge counting the changes waiting for review, coloured by the worst one. Hover for a summary; click (or **Open review**) to open the app in the browser.
+- **Notifications** appear when a *new* change at or above `notify_on` needs review (config, default `high`; `off` keeps the icon and stops notifications). Each change is announced once. Clicking the notification, or its **Review now** button, opens that change.
+- **The menu:** Open review, Scan now, Pause notifications, Start when I sign in, Quit.
+- **It never decides.** It only counts and links. Every approval or rejection is still a deliberate click in the app.
+- **It hosts the app**, the same one as `agentdrift serve`, on 127.0.0.1:8765, so its links always work. If a dashboard is already running there, it uses that one. It scans every 5 minutes (`--interval`), and straight away after anyone approves or rejects.
+- **One per person:** running it again just opens the app.
+
+**Getting it.** On an organisation's hub, the landing page offers **Download for Windows**: `agentdrift-setup.ps1`, with the hub's address built in. Run it with `powershell -ExecutionPolicy Bypass -File .\agentdrift-setup.ps1`. It needs Python 3.10 or later and no admin rights. It:
+
+1. installs agentdrift (with the tray libraries) for the current user, from the hub;
+2. points the app at that hub, the first time only (afterwards only owners and admins change it, in Settings);
+3. starts the agent now and at every Windows sign-in, watching this computer's own agent config (`--user`; add `-Code C:\Code` to also watch a code folder);
+4. opens the app, where the person signs in with their work email and password. The first person to sign in ties the machine to their organisation.
+
+By hand: `pip install "agentdrift[desktop]"`, then `agentdrift desktop --install` (or just `agentdrift desktop` to run it in the foreground; `--uninstall` stops it starting at sign-in). Starting at sign-in is set up for Windows. On macOS or Linux, add `agentdrift desktop` to your login items.
 
 ## Fleet audit (organisation-wide)
 

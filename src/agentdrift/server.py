@@ -486,10 +486,16 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                 status, info, cookie = self._hub_login(url, username, password)
                 if status != HTTPStatus.OK:
                     return status, info
+                # Set up from the hub's installer (address, no organisation yet): the first person to sign in
+                # ties this machine to their organisation, so nobody from another one can take it over later.
+                stored = load_settings(settings_path)
+                first = stored.get("hub_url") == url and not stored.get("org_id")
                 if info.get("must_change"):
                     session.reset()
-                    session.pending = {"url": url, "cookie": cookie, "who": info.get("who"), "username": info.get("username"), "setup": False}
+                    session.pending = {"url": url, "cookie": cookie, "who": info.get("who"), "username": info.get("username"), "setup": first}
                     return HTTPStatus.OK, {"change_password": True, "who": info.get("who")}
+                if first:
+                    self._remember(url, info)
                 return self._finish(url, info, cookie)
             if kind == "setup":
                 # First run: an admin connects this app to the organisation's hub.

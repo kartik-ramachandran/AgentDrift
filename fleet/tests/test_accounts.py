@@ -63,7 +63,7 @@ def signup(call, org, email, password=GOOD):
 
 def test_anyone_can_create_an_organisation(hubsrv):
     call = hubsrv["call"]
-    assert call("GET", "/api/v1/org")[1] == {"exists": False, "name": None, "signup": True}
+    assert call("GET", "/api/v1/org")[1] == {"exists": False, "name": None, "signup": True, "download": None}
     body = {"org": "Acme", "name": "Olive", "email": "olive@example.com", "password": GOOD, "confirm": GOOD}
     assert call("POST", "/auth/signup", {**body, "password": "short", "confirm": "short"})[0] == 400
     assert call("POST", "/auth/signup", {**body, "confirm": "different"})[0] == 400

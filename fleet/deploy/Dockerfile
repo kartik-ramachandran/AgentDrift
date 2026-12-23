@@ -8,6 +8,9 @@ COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 COPY fleet ./fleet
 RUN pip install --no-cache-dir . "./fleet[postgres]"
+# the desktop agent people download from this hub (/download/agentdrift-setup.ps1)
+RUN pip wheel --no-cache-dir --no-deps -w /app/downloads . && rm -rf build
+ENV AGENTDRIFT_HUB_DOWNLOADS=/app/downloads
 
 USER hub
 EXPOSE 8780

@@ -47,6 +47,7 @@ from datetime import datetime, timedelta, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -658,8 +659,10 @@ def admin_rename_org(store: Store, actor: "Viewer", body: dict[str, Any]) -> dic
 class Hub:
     def __init__(self, store: Store, auth: str = "token", proxy_header: str = "X-MS-CLIENT-PRINCIPAL-NAME",
                  secure_cookies: bool = False, admins: list[str] | None = None, auditors: list[str] | None = None, signup: bool = True,
-                 trust_proxy: bool = False):
+                 trust_proxy: bool = False, downloads: Path | str | None = None, public_url: str | None = None):
         self.store = store
+        self.downloads = Path(downloads) if downloads else None   # holds the agentdrift wheel the installer fetches
+        self.public_url = public_url.rstrip("/") if public_url else None
         self.trust_proxy = trust_proxy  # behind an ingress (Azure Container Apps, a reverse proxy): the client is in X-Forwarded-For
         self.auth = auth
         self.proxy_header = proxy_header
@@ -784,6 +787,31 @@ def make_handler(hub: Hub):
                     return last
             return self.client_address[0]
 
+        def _base_url(self) -> str:
+            """This hub's address as people reach it: --public-url, else what this request came in on."""
+            if hub.public_url:
+                return hub.public_url
+            proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[-1].strip() if hub.trust_proxy else ""
+            scheme = proto if proto in ("http", "https") else "https" if hub.secure_cookies else "http"
+            return f"{scheme}://{self.headers.get('Host', '')}"
+
+        def _download(self, name: str) -> None:
+            from .download import SETUP_NAME, find_wheel, installer
+
+            wheel = find_wheel(hub.downloads)
+            if not wheel:
+                return self._err(404, "The desktop agent isn't available on this hub. Ask its operator.")
+            if name == SETUP_NAME:
+                try:
+                    script = installer(self._base_url(), wheel.name)
+                except ValueError:
+                    return self._err(400, "This hub's address can't be used for a download. Its operator can set --public-url.")
+                return self._send(200, script.encode("utf-8"), "text/plain; charset=utf-8",
+                                  {"Content-Disposition": f'attachment; filename="{SETUP_NAME}"'})
+            if name == wheel.name:
+                return self._send(200, wheel.read_bytes(), "application/octet-stream", {"Content-Disposition": f'attachment; filename="{wheel.name}"'})
+            return self._err(404, "not found")
+
         def _same_origin(self) -> bool:
             origin = self.headers.get("Origin")
             return bool(origin) and urlparse(origin).netloc == self.headers.get("Host", "")
@@ -816,13 +844,18 @@ def make_handler(hub: Hub):
 
                 font = font_bytes(url.path)
                 return self._send(200, font, "font/woff2") if font else self._err(404, "not found")
+            if url.path.startswith("/download/"):   # public: the desktop agent, for anyone about to sign in
+                return self._download(url.path.removeprefix("/download/"))
             if not url.path.startswith("/api/v1/"):
                 return self._err(404, "not found")
             viewer = self._viewer()
             if url.path == "/api/v1/me":
                 return self._json(200, {**(viewer.as_dict() if viewer else {"who": None}), "auth": hub.auth})
             if url.path == "/api/v1/org":  # public: whether the sign-in screen offers "Create an organisation"
-                return self._json(200, {**org_info(hub.store), "name": None, "signup": hub.signup and hub.auth == "token"})
+                from .download import SETUP_NAME, find_wheel
+
+                return self._json(200, {**org_info(hub.store), "name": None, "signup": hub.signup and hub.auth == "token",
+                                        "download": f"/download/{SETUP_NAME}" if find_wheel(hub.downloads) else None})
             if not viewer:
                 return self._err(401, "sign in first")
             if viewer.must_change:
