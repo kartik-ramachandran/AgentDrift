@@ -84,6 +84,8 @@ Common flags: `--root DIR`, `--dir STATE_DIR`, `--user`, `--live-mcp`.
 
 ## Dashboard (`agentdrift serve`)
 
+**Landing page.** Signed out, the app (and the hub's own address) opens on a landing page that explains what agentdrift does, with **Sign in** and **Create an organisation**. The logo leads back to it from everywhere (`#/welcome`); signed in, it offers **Open dashboard**.
+
 **One app, with sign-in.** Connected to an organisation's [fleet hub](fleet/README.md), everyone signs in with their **work email and a password**, and their group decides what they get:
 
 - **User:** the local view. Review and decide on this machine's agent changes, next to the files. Decisions are still recorded under this machine's git identity and signed with its SSH key.

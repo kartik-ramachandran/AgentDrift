@@ -730,6 +730,131 @@ td.t-right { text-align: right; white-space: nowrap; }
 .select { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 6px 10px; font-weight: 600; cursor: pointer; }
 .select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
 
+/* =============================================================================================
+   Landing page: what agentdrift is, before (or instead of) the app. The night stage holds the
+   hero; the story continues on white below it. The logo always leads here.
+   ============================================================================================= */
+body.landing .app, body.landing #login { display: none !important; }
+body.landing .stage { position: absolute; height: var(--land-h, 100vh); border-radius: 0 0 64px 64px; }
+.landing-page { position: relative; z-index: 2; }
+.l-wrap { width: min(1240px, calc(100% - 32px)); margin: 0 auto; }
+.l-nav { --tb-ink: #fff; position: sticky; top: 12px; z-index: 20; display: flex; align-items: center; gap: 10px; width: min(1240px, calc(100% - 32px)); margin: 12px auto 0; padding: 9px 10px 9px 16px; border-radius: 22px; border: 1px solid transparent; color: #fff;
+  transition: background .35s var(--ease), border-color .35s var(--ease), box-shadow .35s var(--ease), color .35s var(--ease); }
+.l-nav.solid { color: var(--text); background: var(--glass); border-color: var(--line); box-shadow: 0 12px 40px -18px rgba(11,10,31,.35); backdrop-filter: saturate(180%) blur(18px); -webkit-backdrop-filter: saturate(180%) blur(18px); }
+.l-nav .links { display: flex; gap: 2px; margin-left: 18px; }
+.l-nav .links button { border: 0; background: none; color: inherit; opacity: .78; padding: 8px 12px; border-radius: 12px; cursor: pointer; font-weight: 600; transition: opacity .2s, background .2s; }
+.l-nav .links button:hover { opacity: 1; background: rgba(255,255,255,.1); }
+.l-nav.solid .links button:hover { background: var(--panel-2); }
+.l-nav .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.l-nav .btn:not(.primary) { color: inherit; background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.2); box-shadow: none; }
+.l-nav.solid .btn:not(.primary) { background: var(--panel); border-color: var(--line-strong); }
+.l-nav .who { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; font-size: 13px; opacity: .9; margin-right: 4px; }
+
+.l-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 48px; align-items: center; padding: 72px 0 120px; min-height: calc(100vh - 80px); }
+.l-eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); font-size: 13px; font-weight: 650; color: rgba(255,255,255,.88); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.l-eyebrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 12px var(--mint); animation: breathe 2.4s ease-in-out infinite; margin-left: 4px; }
+.l-hero h1 { margin: 26px 0 20px; font-size: clamp(48px, 7vw, 104px); font-weight: 800; letter-spacing: -.045em; line-height: .92; }
+.l-hero .lede { margin: 0; max-width: 560px; font-size: 18px; line-height: 1.6; color: rgba(236,235,255,.76); }
+.l-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 32px; }
+.l-cta .btn { padding: 13px 22px; font-size: 15px; border-radius: 16px; }
+.l-trust { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 26px; font-size: 13px; color: rgba(236,235,255,.62); }
+.l-trust span { display: inline-flex; align-items: center; gap: 6px; } .l-trust svg { color: var(--mint); }
+
+/* the hero picture: a drift card over the radar (an illustration, marked "Example") */
+.l-show { position: relative; min-height: 520px; }
+.l-radar { position: absolute; top: 6px; right: 0; }
+.l-radar .radar-legend { display: none; }
+.l-show .example { position: absolute; top: 0; right: 0; font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.5); }
+.l-card { position: absolute; left: 0; bottom: 0; width: min(390px, 92%); padding: 16px 16px 14px; border-radius: 22px; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow-lg); animation: float-card 7s ease-in-out infinite; }
+@keyframes float-card { 50% { transform: translateY(-8px); } }
+.l-card .top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.l-card .top b { font-size: 14px; } .l-card .top .muted { font-size: 12px; }
+.l-card .top .chip { margin-left: auto; }
+.l-card pre { margin: 0; border-radius: 12px; background: var(--bg-soft); border: 1px solid var(--line); padding: 8px 0; font-size: 12px; overflow: hidden; }
+.l-card pre span { display: block; padding: 1px 12px; white-space: pre; }
+.l-card pre .del { background: var(--del-bg); color: var(--del-ink); }
+.l-card pre .add { background: var(--add-bg); color: var(--add-ink); animation: line-in 3.6s var(--glide) infinite; }
+@keyframes line-in { 0%, 8% { opacity: 0; transform: translateX(-10px); } 18%, 100% { opacity: 1; transform: none; } }
+.l-card .acts { display: flex; gap: 8px; margin-top: 12px; }
+.l-card .acts > span { flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 12px; font-weight: 700; font-size: 12.5px; border: 1px solid var(--line-strong); }
+.l-card .acts .hold { position: relative; overflow: hidden; border-color: transparent; background: var(--ink); color: #fff; }
+.l-card .acts .hold::before { content: ""; position: absolute; inset: 0; background: var(--mint); opacity: .35; transform-origin: left; animation: hold-fill 3.6s var(--glide) infinite; }
+@keyframes hold-fill { 0%, 30% { transform: scaleX(0); } 80%, 100% { transform: scaleX(1); } }
+.l-card .acts .hold > * { position: relative; }
+.l-card .sig { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+.l-card .sig code { font-size: 11px; color: var(--faint); }
+
+/* sections on white */
+.l-sec { padding: 96px 0 0; }
+.l-sec .l-kick { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.l-sec h2 { margin: 12px 0 14px; font-size: clamp(32px, 4.2vw, 56px); font-weight: 800; letter-spacing: -.035em; line-height: 1; max-width: 820px; }
+.l-sec .l-sub { margin: 0; max-width: 640px; color: var(--muted); font-size: 16.5px; }
+.l-cover { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 30px; }
+.l-cover > span { display: flex; align-items: center; gap: 10px; padding: 12px 18px 12px 12px; border-radius: 18px; border: 1px solid var(--line); background: var(--panel); box-shadow: var(--shadow); font-weight: 700; }
+.l-cover span i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); font-style: normal; }
+.l-cover span small { display: block; font-weight: 500; color: var(--muted); font-size: 12px; }
+
+.l-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 40px; counter-reset: step; }
+.l-step { --glow-c: rgba(82,224,177,.16); padding: 26px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--shadow); }
+.l-step .n { font-family: var(--display); font-size: 64px; font-weight: 800; line-height: 1; letter-spacing: -.04em; background: linear-gradient(135deg, var(--brand), var(--mint)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.l-step h3 { margin: 18px 0 8px; font-size: 22px; letter-spacing: -.3px; }
+.l-step p { margin: 0; color: var(--muted); }
+
+.l-bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; margin-top: 40px; }
+.l-tile { grid-column: span 2; position: relative; padding: 26px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--shadow); min-height: 230px; display: flex; flex-direction: column; }
+.l-tile.wide { grid-column: span 3; }
+.l-tile .ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); }
+.l-tile h3 { margin: 18px 0 6px; font-size: 20px; letter-spacing: -.3px; }
+.l-tile p { margin: 0; color: var(--muted); }
+.l-tile .art { margin-top: auto; padding-top: 18px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.l-tile.night { background: linear-gradient(160deg, #0b0a1f 10%, #17134a 70%, #241a6b); color: #fff; border-color: transparent; }
+.l-tile.night p { color: rgba(236,235,255,.72); } .l-tile.night .ic { background: rgba(82,224,177,.14); color: var(--mint); }
+.l-chain { display: flex; align-items: center; gap: 0; }
+.l-chain b { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 74px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); font: 600 11px var(--mono); color: rgba(255,255,255,.86); }
+.l-chain b:last-child { box-shadow: inset 0 0 0 1px var(--mint); color: var(--mint); }
+.l-chain i { width: 18px; height: 2px; background: linear-gradient(90deg, rgba(255,255,255,.2), var(--mint)); }
+.l-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12.5px; font-weight: 650; }
+.l-pill.mint { background: var(--good-bg); color: var(--good-ink); border-color: transparent; }
+
+.l-band { margin-top: 96px; padding: 56px clamp(24px, 5vw, 64px); border-radius: 40px; color: #fff; position: relative; overflow: hidden;
+  background: radial-gradient(700px 320px at 90% 0%, rgba(79,70,229,.6), transparent 60%), radial-gradient(500px 300px at 0% 100%, rgba(82,224,177,.18), transparent 60%), linear-gradient(160deg, #0b0a1f 10%, #17134a 70%, #241a6b); }
+.l-band h2 { margin: 0 0 30px; font-size: clamp(30px, 3.6vw, 48px); font-weight: 800; letter-spacing: -.03em; line-height: 1.02; max-width: 760px; }
+.l-band .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+.l-band .grid4 div { border-top: 1px solid rgba(255,255,255,.16); padding-top: 18px; }
+.l-band .grid4 svg { color: var(--mint); width: 22px; height: 22px; }
+.l-band .grid4 b { display: block; margin: 12px 0 6px; font-size: 16.5px; }
+.l-band .grid4 span { color: rgba(236,235,255,.7); font-size: 14px; }
+
+.l-final { text-align: center; padding: 110px 0 40px; }
+.l-final h2 { margin: 0 auto 16px; font-size: clamp(36px, 5vw, 68px); font-weight: 800; letter-spacing: -.04em; line-height: .98; max-width: 900px; }
+.l-final .l-cta { justify-content: center; }
+.l-final .l-cta .btn:not(.primary) { background: var(--panel); }
+.l-foot { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; padding: 28px 0 40px; margin-top: 60px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.l-foot .brand b { font-size: 16px; color: var(--text); } .l-foot .logo { width: 26px; height: 26px; }
+.l-foot .sp { margin-left: auto; }
+
+/* scroll reveal (motion is dropped for reduced-motion users by the global rule) */
+.reveal { opacity: 0; transform: translateY(26px); transition: opacity .8s var(--glide), transform .8s var(--glide); transition-delay: calc(var(--i, 0) * 70ms); }
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; } }
+
+@media (max-width: 1100px) {
+  .l-hero { grid-template-columns: 1fr; min-height: 0; padding: 48px 0 96px; }
+  .l-show { min-height: 500px; max-width: 640px; }
+  .l-cover { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .l-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } .l-tile, .l-tile.wide { grid-column: span 1; }
+  .l-band .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .l-nav { width: calc(100% - 16px); margin-top: 8px; top: 8px; padding: 8px; }
+  .l-nav .links, .l-nav .who { display: none; }
+  .l-nav .right .btn:not(.primary) { display: none; }
+  .l-steps, .l-bento, .l-band .grid4 { grid-template-columns: 1fr; }
+  .l-show { min-height: 470px; } .l-radar { right: 50%; transform: translateX(50%); top: 0; }
+  .l-cover { grid-template-columns: 1fr; }
+  .l-chain b { min-width: 0; }
+}
+
 
 @media (max-width: 1100px) {
   .grid.three, .review, .grid.two { grid-template-columns: 1fr; }
@@ -760,7 +885,7 @@ td.t-right { text-align: right; white-space: nowrap; }
 <div class="stage" id="stage" aria-hidden="true"><canvas id="stage-gl"></canvas></div>
 <div class="app">
   <header class="topbar" id="topbar">
-    <a class="brand" href="#/overview" aria-label="agentdrift home">
+    <a class="brand" href="#/welcome" aria-label="agentdrift home">
       <img class="logo" src="__LOGO__" alt="" width="34" height="34">
       <b>agentdrift</b>
     </a>
@@ -1169,6 +1294,7 @@ void main() {
 /** Fit the stage to the page head (or hero): the cards after it float over the stage's lower edge. */
 function docTop(el) { let y = 0; for (let n = el; n; n = n.offsetParent) y += n.offsetTop; return y; }
 function fitStage() {
+  if (document.body.classList.contains("landing")) return;  // the landing page sizes the stage to its hero
   if (document.body.classList.contains("signin")) { $("stage").style.height = ""; return; }
   const marks = $("page").querySelectorAll(".on-stage"), last = marks[marks.length - 1];
   const bottom = last ? docTop(last) + last.offsetHeight : 300;
@@ -1210,7 +1336,7 @@ document.addEventListener("pointermove", (e) => {
   const r = el.getBoundingClientRect();
   el.style.setProperty("--mx", `${e.clientX - r.left}px`); el.style.setProperty("--my", `${e.clientY - r.top}px`);
 }, { passive: true });
-window.addEventListener("scroll", () => $("topbar").classList.toggle("solid", window.scrollY > 24), { passive: true });
+window.addEventListener("scroll", () => { const y = window.scrollY > 24; $("topbar").classList.toggle("solid", y); const n = $("l-nav"); if (n) n.classList.toggle("solid", y); }, { passive: true });
 // Refit the stage whenever the page changes size (window resized, content grew or wrapped).
 let fitQueued = false;
 new ResizeObserver(() => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitStage(); placeIndicator(); }); }).observe($("page"));
@@ -1348,11 +1474,7 @@ function signinShell(...sheetKids) {
   document.body.classList.add("signin");
   document.querySelector(".app").classList.add("hidden");
   const old = $("login"); if (old) old.remove();
-  // The logo goes back to the first sign-in screen (SIGNIN.home), except where there is nowhere to go back to.
-  const home = SIGNIN.home;
-  const brandKids = [h("img", { class: "logo", src: LOGO, alt: "" }), h("b", { text: "agentdrift" })];
-  const brand = home ? h("a", { class: "brand", href: "#/", "aria-label": "agentdrift: back to sign in" }, ...brandKids) : h("div", { class: "brand" }, ...brandKids);
-  if (home) brand.addEventListener("click", (e) => { e.preventDefault(); home(); });
+  const brand = h("a", { class: "brand", href: "#/welcome", "aria-label": "agentdrift home" }, h("img", { class: "logo", src: LOGO, alt: "" }), h("b", { text: "agentdrift" }));
   document.body.append(h("div", { class: "login", id: "login" },
     h("div", { class: "pitch on-stage" },
       brand,
@@ -1365,6 +1487,151 @@ function signinShell(...sheetKids) {
   Stage.kick();
 }
 function leaveSignin() { document.body.classList.remove("signin"); const l = $("login"); if (l) l.remove(); document.querySelector(".app").classList.remove("hidden"); }
+
+// ---------------------------------------------------------------- landing page
+/**
+ * The front page: what agentdrift is and how to get in. Signed-out visitors land here first;
+ * the logo leads here from everywhere (#/welcome). Landing.ctx is set by whichever boot ran:
+ * { signedIn, name, org, signup, standalone, enter(mode) } with mode "signin" | "create" | "open".
+ */
+const Landing = { ctx: null, ro: null, io: null, title: document.title };
+const isLanding = () => /^#\/welcome\/?$/.test(location.hash);
+const landingFirst = () => !location.hash || location.hash === "#" || location.hash === "#/" || isLanding();
+function leaveLanding() {
+  document.body.classList.remove("landing");
+  const l = $("landing"); if (l) l.remove();
+  if (Landing.ro) Landing.ro.disconnect(); if (Landing.io) Landing.io.disconnect();
+  Landing.ro = Landing.io = null;
+  document.title = Landing.title;
+  fitStage();
+}
+function showLanding() {
+  const c = Landing.ctx || { signedIn: false, signup: false, enter: () => { location.hash = "#/"; location.reload(); } };
+  document.body.classList.add("landing");
+  const old = $("landing"); if (old) old.remove();
+  const enter = (mode) => () => c.enter(mode);
+  const to = (id) => () => { const el = $(id); if (el) el.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" }); };
+  const arrow = () => icon("arrow", "i sm arrow");
+  // what the buttons say depends on who is looking
+  const primary = c.signedIn ? { label: "Open dashboard", mode: "open" }
+    : c.standalone ? { label: "Get started", mode: "signin" }
+    : c.signup ? { label: "Create an organisation", mode: "create" } : { label: "Sign in", mode: "signin" };
+  const secondary = c.signedIn ? null
+    : c.standalone ? { label: "Create an organisation", mode: "create" }
+    : c.signup ? { label: "Sign in", mode: "signin" } : null;
+  const buttons = (big) => [
+    h("button", { class: "btn primary", type: "button", onclick: enter(primary.mode) }, primary.label, arrow()),
+    secondary ? h("button", { class: "btn", type: "button", onclick: enter(secondary.mode) }, big ? icon(secondary.mode === "create" ? "sparkles" : "key", "i sm") : null, secondary.label) : null,
+  ];
+
+  const nav = h("header", { class: "l-nav", id: "l-nav" },
+    h("a", { class: "brand", href: "#/welcome", "aria-label": "agentdrift home", onclick: (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: REDUCED ? "auto" : "smooth" }); } },
+      h("img", { class: "logo", src: LOGO, alt: "" }), h("b", { text: "agentdrift" })),
+    h("nav", { class: "links", "aria-label": "On this page" },
+      [["How it works", "l-how"], ["Coverage", "l-cover"], ["Features", "l-feat"], ["Security", "l-sec"]].map(([t, id]) => h("button", { type: "button", onclick: to(id), text: t }))),
+    h("div", { class: "right" },
+      c.signedIn ? h("span", { class: "who" }, AVATAR_(c.name || "You", "sm"), h("span", { text: c.org ? `${shortName(c.name || "")} · ${c.org}` : shortName(c.name || "") })) : null,
+      ...buttons(false)));
+
+  // the hero picture: an example drift card over the radar
+  const example = [
+    { id: "ex-bash", label: "Allow rule Bash(*) added", sub: "Claude Code settings", sev: "critical" },
+    { id: "ex-mode", label: "defaultMode → bypassPermissions", sub: "Claude Code settings", sev: "critical" },
+    { id: "ex-mcp", label: "MCP tool description changed", sub: "Live MCP tools", sev: "high" },
+    { id: "ex-deny", label: "Deny rule Bash(curl:*) removed", sub: "Claude Code settings", sev: "high" },
+    { id: "ex-m365", label: "New connector on an agent", sub: "Microsoft 365 Copilot", sev: "high" },
+    { id: "ex-sub", label: "Subagent prompt edited", sub: "Claude Code subagent", sev: "medium" },
+    { id: "ex-cop", label: "Instructions changed", sub: "GitHub Copilot", sev: "medium" },
+    { id: "ex-oll", label: "Model swapped", sub: "Ollama", sev: "low" },
+    { id: "ex-cmd", label: "Slash command prompt edited", sub: "Claude Code", sev: "low" },
+    { id: "ex-desc", label: "Description reworded", sub: "Managed Agents", sev: "info" },
+  ];
+  const card = h("div", { class: "l-card", "aria-hidden": "true" },
+    h("div", { class: "top" }, h("div", {}, h("b", { text: ".claude/settings.json" }), h("div", { class: "muted", text: "Claude Code · dev-laptop-07" })), sevChip("critical")),
+    h("pre", {}, h("span", { text: '  "permissions": {' }), h("span", { class: "del", text: '-   "allow": ["Bash(git status)"]' }), h("span", { class: "add", text: '+   "allow": ["Bash(*)"]' }), h("span", { text: "  }" })),
+    h("div", { class: "acts" }, h("span", {}, icon("x", "i xs"), "Reject"), h("span", { class: "hold" }, icon("shieldok", "i xs"), h("span", { text: "Hold to approve" }))),
+    h("div", { class: "sig" }, icon("key", "i xs"), "Signed with the approver's SSH key", h("code", { text: "ssh-ed25519 …q7Lm" })));
+  const show = h("div", { class: "l-show" }, h("div", { class: "l-radar" }, radar(example, example.length, "changes to review", () => {}, "landing:radar")), card, h("span", { class: "example", text: "Example" }));
+
+  const hero = h("section", { class: "l-hero l-wrap on-stage" },
+    h("div", {},
+      h("span", { class: "l-eyebrow" }, h("span", { class: "dot" }), "Agent change detector · self-hosted"),
+      h("h1", {}, "Know the moment your agents ", h("span", { class: "shine", text: "drift" }), "."),
+      h("p", { class: "lede", text: "agentdrift records what your coding agents are allowed to do, then flags every change to their tools, prompts and permissions, graded by risk, until a person approves it on purpose." }),
+      h("div", { class: "l-cta" }, ...buttons(true)),
+      h("div", { class: "l-trust" }, [["shieldok", "Never auto-approves"], ["key", "SSH-signed decisions"], ["lock", "Append-only audit trail"]].map(([i, t]) => h("span", {}, icon(i, "i xs"), t)))),
+    show);
+
+  const steps = [
+    ["01", "Approve a baseline", "A scan records every tool, prompt, permission, hook and MCP server your agents have. A person reviews it once, and it becomes the known-good state, kept in the repo."],
+    ["02", "See every drift", "From then on, anything that widens what an agent can do shows up as a diff, graded critical, high, medium or low. CI can block it until someone has looked."],
+    ["03", "Decide, on the record", "Each change is approved or rejected with a deliberate click; critical ones need a hold. Every decision is signed with the person's SSH key and kept in the history."],
+  ];
+  const cover = [
+    ["terminal", "Claude Code", "settings, subagents, hooks, skills"], ["layers", "Claude Managed Agents", "tools and permission policy"], ["globe", "MCP servers", "config and live tool descriptions"],
+    ["git", "GitHub Copilot", "repo, VS Code and CLI"], ["people", "Microsoft 365 Copilot", "declarative agents"], ["machines", "Ollama", "local models"],
+  ];
+  const tiles = [
+    { cls: "wide", ic: "high", t: "Risk-graded diffs", p: "A looser allow rule, a removed deny rule, bypassPermissions, a new MCP server: each change is explained in plain words and graded, so the dangerous ones come first.",
+      art: [sevChip("critical"), sevChip("high"), sevChip("medium"), sevChip("low")] },
+    { cls: "wide night", ic: "lock", t: "A fleet hub that only records", p: "Workers report to your own PostgreSQL hub. It never approves anything: it keeps an append-only, hash-chained trail you can verify.",
+      art: [h("div", { class: "l-chain", "aria-hidden": "true" }, h("b", { text: "#4182" }), h("i"), h("b", { text: "#4183" }), h("i"), h("b", { text: "#4184" }), h("i"), h("b", {}, icon("check", "i xs"), " verified"))] },
+    { ic: "eye", t: "Poisoned tools, caught", p: "Live MCP tool descriptions are tracked too, so an instruction slipped into a tool description is flagged before an agent reads it." },
+    { ic: "shieldx", t: "Runtime denials", p: "Opt in, and agentdrift also shows what Claude Code and Copilot were refused while they ran, with secrets redacted." },
+    { ic: "sparkles", t: "A review partner", p: "Claude can draft the review note, through your local Claude CLI or an API key. It never decides: the person does.", art: [h("span", { class: "l-pill mint" }, icon("check", "i xs"), "You decide")] },
+    { cls: "wide", ic: "people", t: "Organisations and groups", p: "Create an organisation and add people by email. Owners manage owners, admins manage admins and users, and users review their own machines.",
+      art: ["Owner", "Admin", "User"].map((g) => h("span", { class: "l-pill" }, icon("user", "i xs"), g)) },
+    { cls: "wide", ic: "key", t: "Decisions you can prove", p: "Who approved what, and when, comes from the machine (git config and the OS account), never typed in, and each decision is signed with SSH.",
+      art: [h("span", { class: "l-pill" }, icon("check", "i xs"), "Approved"), h("span", { class: "l-pill" }, icon("x", "i xs"), "Rejected"), h("span", { class: "l-pill" }, icon("history", "i xs"), "Full history")] },
+  ];
+  const principles = [
+    ["shieldok", "Never auto-approves", "Every approval is a person's deliberate click. Critical changes need a hold."],
+    ["lock", "The hub is audit-only", "It records and verifies. It cannot approve or change what agents may do."],
+    ["eye", "Secrets stay secret", "Environment values and headers are hashed, and runtime logs are redacted."],
+    ["machines", "Yours to run", "Self-hosted, open source under AGPL-3.0, on your machines and your database."],
+  ];
+
+  const reveal = (el, i = 0) => { el.classList.add("reveal"); el.style.setProperty("--i", String(i)); return el; };
+  const page = h("div", { class: "landing-page", id: "landing" },
+    nav, hero,
+    h("main", { class: "l-wrap" },
+      h("section", { class: "l-sec", id: "l-how" },
+        reveal(h("span", { class: "l-kick" }, icon("history", "i xs"), "How it works")),
+        reveal(h("h2", { text: "Approve once. Hear about every change after." }), 1),
+        h("div", { class: "l-steps" }, steps.map(([n, t, p], i) => reveal(h("div", { class: "l-step glow" }, h("div", { class: "n", text: n }), h("h3", { text: t }), h("p", { text: p })), i)))),
+      h("section", { class: "l-sec", id: "l-cover" },
+        reveal(h("span", { class: "l-kick" }, icon("layers", "i xs"), "Coverage")),
+        reveal(h("h2", { text: "The agents your teams already run." }), 1),
+        reveal(h("p", { class: "l-sub", text: "One baseline across every agent on a machine, from the settings file to the tools an MCP server reports while it runs." }), 2),
+        h("div", { class: "l-cover" }, cover.map(([i, t, s], k) => reveal(h("span", {}, h("i", {}, icon(i, "i sm")), h("div", {}, t, h("small", { text: s }))), k)))),
+      h("section", { class: "l-sec", id: "l-feat" },
+        reveal(h("span", { class: "l-kick" }, icon("sparkles", "i xs"), "Features")),
+        reveal(h("h2", { text: "Everything a change needs before someone signs it." }), 1),
+        h("div", { class: "l-bento" }, tiles.map((t, i) => reveal(h("div", { class: `l-tile glow ${t.cls || ""}` },
+          h("div", { class: "ic" }, icon(t.ic)), h("h3", { text: t.t }), h("p", { text: t.p }), t.art ? h("div", { class: "art" }, t.art) : null), i % 3)))),
+      reveal(h("section", { class: "l-band", id: "l-sec" },
+        h("span", { class: "l-kick on-stage" }, icon("lock", "i xs"), "Security"),
+        h("h2", { text: "Built so that a person, not a script, says yes." }),
+        h("div", { class: "grid4" }, principles.map(([i, t, s]) => h("div", {}, icon(i), h("b", { text: t }), h("span", { text: s })))))),
+      h("section", { class: "l-final" },
+        reveal(h("h2", {}, "Approve what your agents can do. ", h("span", { class: "muted", text: "Know when it changes." }))),
+        reveal(h("div", { class: "l-cta" }, ...buttons(true)), 1)),
+      h("footer", { class: "l-foot" },
+        h("span", { class: "brand" }, h("img", { class: "logo", src: LOGO, alt: "" }), h("b", { text: "agentdrift" })),
+        h("span", { text: "Agent change detector" }), h("span", { text: "AGPL-3.0 · self-hosted" }),
+        h("span", { class: "sp", text: c.signedIn && c.org ? `Signed in to ${c.org}` : location.host }))));
+  document.body.append(page);
+  window.scrollTo({ top: 0 });
+
+  // the night stage covers the hero; the story continues on white
+  const fit = () => { if (!hero.isConnected) return; $("stage").style.height = `${Math.round(hero.offsetTop + hero.offsetHeight)}px`; Stage.kick(); };
+  fit();
+  Landing.ro = new ResizeObserver(() => requestAnimationFrame(fit)); Landing.ro.observe(hero);
+  Landing.io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); Landing.io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
+  page.querySelectorAll(".reveal").forEach((el) => Landing.io.observe(el));
+  nav.classList.toggle("solid", window.scrollY > 24);
+  document.title = "agentdrift · agent change detector";
+}
 
 // ---------------------------------------------------------------- API
 async function api(path, body) {
@@ -1400,17 +1667,15 @@ function parseRoute() {
 }
 function go(page, id) { location.hash = `#/${page}` + (id ? `/${encodeURIComponent(id)}` : ""); }
 window.addEventListener("hashchange", () => {
+  if (isLanding()) return showLanding();
+  if (document.body.classList.contains("landing")) {
+    leaveLanding();
+    if (!Landing.ctx || !Landing.ctx.signedIn) return Landing.ctx && Landing.ctx.enter("signin");
+  }
+  if (document.body.classList.contains("signin")) return;  // the sign-in screen has no pages to route to
   const apply = () => { parseRoute(); ui.detailTab = "changes"; ENTER = true; render(); window.scrollTo({ top: 0 }); };
   if (document.startViewTransition && !REDUCED && MODE === "local") document.startViewTransition(apply); else apply();
   $("page").focus({ preventScroll: true });
-});
-// The logo is the way home. Already home (scrolled down, or on a bare "#/"): back to the top instead of doing nothing.
-document.querySelector(".topbar .brand").addEventListener("click", (e) => {
-  if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;  // let "open in new tab" work
-  if (ui.route.page !== "overview" || ui.route.id) return;
-  e.preventDefault();
-  if (location.hash !== "#/overview") history.replaceState(null, "", "#/overview");
-  window.scrollTo({ top: 0, behavior: REDUCED ? "auto" : "smooth" });
 });
 
 // ---------------------------------------------------------------- data helpers
@@ -2223,7 +2488,6 @@ const HubApp = (() => {
     const signup = !org || org.signup !== false;
     const mode = !signup ? "signin" : org && !org.exists ? "create" : (SIGNIN.mode || "signin");
     const done = (hash) => { hs.cache = {}; leaveSignin(); location.hash = hash; ENTER = true; boot(); };
-    SIGNIN.home = () => { SIGNIN.mode = "signin"; login(); };
     const tabs = authTabs(mode, (v) => { SIGNIN.mode = v; login(); }, { signup });
     if (mode === "create") {
       const form = createOrgForm({ submit: async (body) => {
@@ -2299,11 +2563,19 @@ const HubApp = (() => {
   function reload() { hs.cache = {}; render(); }
   async function boot() {
     const me = await api("/api/v1/me").catch(() => ({}));
-    if (!me.who) return login();
-    if (me.must_change && HOST === "hub") return login();
+    if (!me.who || (me.must_change && HOST === "hub")) {
+      let org = null;
+      try { org = await (await fetch("/api/v1/org", { credentials: "same-origin" })).json(); } catch (_) { org = null; }
+      Landing.ctx = { signedIn: false, signup: !org || org.signup !== false,
+        enter: (mode) => { SIGNIN.mode = mode === "create" ? "create" : "signin"; history.replaceState(null, "", "#/"); leaveLanding(); login(); } };
+      if (!me.who && landingFirst()) return showLanding();
+      return login();
+    }
     hs.me = me.who; hs.role = me.role || "user"; hs.email = me.email; hs.username = me.username; hs.org = me.org && me.org.name;
     PAGES = pagesFor(hs.role);
+    Landing.ctx = { signedIn: true, name: hs.username || hs.me, org: hs.org, enter: () => { location.hash = "#/overview"; } };
     leaveSignin();
+    if (isLanding()) showLanding();
     parseRoute(); render();
   }
 
@@ -2785,7 +3057,6 @@ function newPasswordSheet(who, submit) {
   const go_ = async () => { err.textContent = ""; busy(btn, true); const r = await submit(a.input.value, b.input.value); if (!r.ok) { err.textContent = r.error; busy(btn, false); } };
   btn.addEventListener("click", go_);
   b.input.addEventListener("keydown", (e) => { if (e.key === "Enter") go_(); });
-  SIGNIN.home = null;  // a one-time password must be replaced first: nowhere to go back to
   signinShell(h("h2", { text: "Choose your password" }),
     h("p", {}, `Welcome${who ? `, ${shortName(who)}` : ""}. You signed in with a one-time password. Choose your own to carry on: at least 12 characters, not your email name.`),
     h("label", { class: "lbl", text: "New password" }), a.el, meter, h("label", { class: "lbl", text: "Again" }), b.el,
@@ -2826,10 +3097,9 @@ function authTabs(mode, onChange, { signup = true } = {}) {
   if (!signup) return null;
   return h("div", { class: "auth-tabs" }, seg([{ value: "signin", label: "Sign in", icon: "key" }, { value: "create", label: "Create an organisation", icon: "sparkles" }], mode, onChange, { size: "lg", label: "Sign in or create" }));
 }
-const SIGNIN = { mode: "signin", standalone: "use", hub: "", note: "", home: null };
+const SIGNIN = { mode: "signin", standalone: "use", hub: "", note: "" };
 async function showSignIn(message = "") {
   const { data: s } = await api("/api/session");
-  SIGNIN.home = () => { Object.assign(SIGNIN, { mode: "signin", standalone: "use", hub: "", note: "" }); showSignIn(); };
   const signIn = async (body) => {
     const { ok, data } = await api("/api/signin", body);
     if (!ok) return { ok: false, error: data.error || "Sign-in failed", data };
@@ -2909,8 +3179,19 @@ async function signOut() {
 async function startLocal() {
   const { ok, data } = await api("/api/session");
   SESSION = ok ? data : null;
-  if (!ok || !data.signed_in) return showSignIn();
+  if (!ok || !data.signed_in) {
+    const s = data || {};
+    Landing.ctx = { signedIn: false, org: s.org, standalone: !!s.standalone, signup: !!(s.standalone || s.signup),
+      enter: (mode) => {
+        if (s.standalone) { SIGNIN.standalone = mode === "create" ? "create" : "use"; SIGNIN.note = ""; } else SIGNIN.mode = mode === "create" ? "create" : "signin";
+        history.replaceState(null, "", "#/"); leaveLanding(); showSignIn();
+      } };
+    if (ok && landingFirst() && !s.pending) return showLanding();
+    return showSignIn();
+  }
   if (data.view === "hub") { MODE = "hub"; HUB_URL = data.hub_url; HubApp.boot(); return; }
+  Landing.ctx = { signedIn: true, name: data.username || data.who, org: data.org || null, enter: () => { location.hash = "#/overview"; } };
+  if (isLanding()) showLanding();
   MODE = "local";
   window.addEventListener("focus", () => { const t = document.activeElement && document.activeElement.tagName; if (ui.S && t !== "TEXTAREA" && t !== "INPUT") load(); });
   setInterval(() => { if (ui.S && MODE === "local") setScanned(ui.loading ? "· scanning…" : `· scanned ${rel(ui.S.scanned_at)}`); }, 30000);
