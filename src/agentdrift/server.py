@@ -478,7 +478,7 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                     return HTTPStatus.BAD_REQUEST, {"error": "This app is not connected to a hub yet. Ask your admin to set it up."}
                 username, password = str(body.get("username") or "").strip(), str(body.get("password") or "")
                 if not username or not password:
-                    return HTTPStatus.BAD_REQUEST, {"error": "Enter your username and password."}
+                    return HTTPStatus.BAD_REQUEST, {"error": "Enter your email and password."}
                 status, info, cookie = self._hub_login(url, username, password)
                 if status != HTTPStatus.OK:
                     return status, info

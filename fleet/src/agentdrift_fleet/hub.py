@@ -45,7 +45,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .ingest import IngestError, ingest, now
 from .store import Cx, Store
@@ -60,7 +60,7 @@ GROUPS = ("owner", "admin", "user")
 MANAGERS = ("owner", "admin")
 MIN_PASSWORD = 12
 MAX_FAILED, LOCK_MINUTES = 5, 15
-USERNAME = re.compile(r"^[a-z0-9][a-z0-9._@-]{1,63}$")
+EMAIL = re.compile(r"^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$")
 WRONG = "Wrong username or password."
 
 
@@ -93,8 +93,9 @@ _DUMMY_HASH = hash_password(secrets.token_urlsafe(16))  # unknown usernames cost
 def password_problem(password: str, username: str = "") -> str | None:
     if len(password) < MIN_PASSWORD:
         return f"Use at least {MIN_PASSWORD} characters."
-    if username and username.lower() in password.lower():
-        return "Don't put your username in your password."
+    local = username.split("@")[0].lower() if username else ""
+    if len(local) >= 3 and local in password.lower():
+        return "Don't put your email name in your password."
     if len(set(password)) < 5:
         return "Use a less repetitive password."
     return None
@@ -105,15 +106,18 @@ def temp_password() -> str:
 
 
 def norm_username(username: Any) -> str:
+    """Every account's username is its email address (lower-cased)."""
     value = str(username or "").strip().lower()
-    if not USERNAME.match(value):
-        raise ValueError("usernames are 2 to 64 characters: letters, digits and . _ @ -")
+    if len(value) > 254 or not EMAIL.match(value):
+        raise ValueError("Enter a work email address, e.g. jane@company.com")
     return value
 
 
 def create_account(store: Store, username: str, name: str, group: str, email: str | None = None, cx: Cx | None = None) -> str:
-    """A new account with a one-time password (returned once; it must be changed at first sign-in)."""
+    """A new account with a one-time password (returned once; it must be changed at first sign-in).
+    The username is the person's email; `email` is ignored and kept for callers that pass it."""
     username = norm_username(username)
+    email = username
     if group not in GROUPS:
         raise ValueError(f"group must be one of {', '.join(GROUPS)}")
     password = temp_password()
@@ -456,9 +460,9 @@ def _may_manage(actor: "Viewer", *groups: str) -> None:
 
 def admin_create_account(store: Store, actor: "Viewer", body: dict[str, Any]) -> dict[str, Any]:
     group = str(body.get("group", ""))
-    username = norm_username(body.get("username"))
+    username = norm_username(body.get("email") or body.get("username"))
     name = str(body.get("name", "")).strip() or username
-    email = norm_email(body.get("email"))
+    email = username
     if group not in GROUPS:
         raise ValueError("choose a group")
     _may_manage(actor, group)
@@ -569,7 +573,7 @@ def create_org(store: Store, name: str, owner: dict[str, Any], password: str | N
     name = (name or "").strip()
     if not name:
         raise ValueError("Give the organisation a name.")
-    username = norm_username(owner.get("username"))
+    username = norm_username(owner.get("email") or owner.get("username"))
     if password is not None:
         problem = password_problem(password, username)
         if problem:
@@ -802,8 +806,8 @@ def make_handler(hub: Hub):
                     if not self._same_origin():
                         return self._err(403, "cross-origin request refused")
                     body = json.loads(self._body() or b"{}")
-                    if "username" in body:
-                        viewer, problem = authenticate(hub.store, body.get("username"), str(body.get("password") or ""))
+                    if "username" in body or "email" in body:
+                        viewer, problem = authenticate(hub.store, body.get("email") or body.get("username"), str(body.get("password") or ""))
                         if not viewer:
                             time.sleep(0.3)  # slow down guessing
                             return self._err(401, problem)
@@ -828,10 +832,10 @@ def make_handler(hub: Hub):
                         return self._err(403, "That setup code is not right. It is printed on the hub's console.")
                     if body.get("password") != body.get("confirm"):
                         return self._err(400, "The two passwords are not the same.")
-                    create_org(hub.store, str(body.get("org") or ""), {"username": body.get("username"), "name": body.get("name"), "email": body.get("email")},
-                               password=str(body.get("password") or ""))
+                    email = body.get("email") or body.get("username")
+                    create_org(hub.store, str(body.get("org") or ""), {"email": email, "name": body.get("name")}, password=str(body.get("password") or ""))
                     hub.setup_code = None
-                    viewer, _ = authenticate(hub.store, body.get("username"), str(body.get("password") or ""))
+                    viewer, _ = authenticate(hub.store, email, str(body.get("password") or ""))
                     sid = hub.new_session(viewer)
                     return self._json(200, viewer.as_dict(), {"Set-Cookie": f"adh_session={sid}; Max-Age={SESSION_HOURS * 3600}; {cookie_flags}"})
                 if url.path == "/auth/password":
@@ -884,7 +888,7 @@ def make_handler(hub: Hub):
                     if parts == ["accounts"]:
                         return self._json(200, admin_create_account(hub.store, viewer, body))
                     if len(parts) == 3 and parts[0] == "accounts":
-                        user = parts[1].lower()
+                        user = unquote(parts[1]).lower()  # an email, percent-encoded in the path
                         if parts[2] == "reset":
                             result = admin_reset_password(hub.store, viewer, user)
                         elif parts[2] == "group":

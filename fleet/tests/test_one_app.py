@@ -59,7 +59,7 @@ def sign_in_first_time(call, username, temp, new=GOOD):
 @pytest.fixture()
 def apps(store, tmp_path):
     enroll(store, "dev@example.com", "m-dev", make_repo(tmp_path / "code"))
-    temp = create_org(store, "Acme", {"username": "olive", "name": "Olive Owner", "email": "olive@example.com"})
+    temp = create_org(store, "Acme", {"email": "olive@example.com", "name": "Olive Owner"})
     hub, hubd, hub_url = start_hub(store)
     local, call, settings = start_app(tmp_path, hub_url)
     yield {"store": store, "call": call, "hub_url": hub_url, "hub": hub, "owner_temp": temp, "settings": settings, "tmp": tmp_path}
@@ -74,12 +74,12 @@ def test_sign_in_screen_shows_the_org_and_never_asks_for_a_hub(apps):
     assert s["signed_in"] is False and s["standalone"] is False and s["org"] == "Acme"
     assert s["hub"] == apps["hub_url"].removeprefix("http://")       # shown, read-only
     assert call("POST", "/api/signin", {"kind": "local"})[0] == 403   # connected: everyone signs in
-    assert call("POST", "/api/signin", {"kind": "password", "username": "olive", "password": "nope"}) == (401, {"error": "Wrong username or password."})
+    assert call("POST", "/api/signin", {"kind": "password", "username": "olive@example.com", "password": "nope"}) == (401, {"error": "Wrong username or password."})
 
 
 def test_owner_gets_the_fleet_people_and_settings(apps):
     call = apps["call"]
-    status, body = call("POST", "/api/signin", {"kind": "password", "username": "olive", "password": apps["owner_temp"]})
+    status, body = call("POST", "/api/signin", {"kind": "password", "username": "olive@example.com", "password": apps["owner_temp"]})
     assert body["change_password"] is True
     assert call("POST", "/api/signin", {"kind": "new_password", "new": GOOD, "confirm": "different"})[0] == 400
     status, body = call("POST", "/api/signin", {"kind": "new_password", "new": "short", "confirm": "short"})
@@ -91,10 +91,10 @@ def test_owner_gets_the_fleet_people_and_settings(apps):
     assert call("GET", "/api/state")[0] == 401                       # the fleet view, not this machine's
     # owners add admins, other owners and users
     for username, group in (("adam", "admin"), ("otto", "owner"), ("una", "user")):
-        status, made = call("POST", "/hubapi/v1/admin/accounts", {"username": username, "name": username.title(), "email": f"{username}@example.com", "group": group})
+        status, made = call("POST", "/hubapi/v1/admin/accounts", {"email": f"{username}@example.com", "name": username.title(), "group": group})
         assert status == 200 and made["group"] == group and len(made["password"]) >= 12
     people = call("GET", "/hubapi/v1/admin/people")[1]
-    assert people["org"]["name"] == "Acme" and {a["username"]: a["group"] for a in people["accounts"]} == {"olive": "owner", "otto": "owner", "adam": "admin", "una": "user"}
+    assert people["org"]["name"] == "Acme" and {a["username"]: a["group"] for a in people["accounts"]} == {"olive@example.com": "owner", "otto@example.com": "owner", "adam@example.com": "admin", "una@example.com": "user"}
     assert all("pass_hash" not in a for a in people["accounts"])
     assert call("POST", "/hubapi/v1/admin/org", {"name": "Acme Ltd"})[1] == {"name": "Acme Ltd"}
     status, st = call("GET", "/api/settings")
@@ -105,39 +105,39 @@ def test_owner_gets_the_fleet_people_and_settings(apps):
 
 def test_admins_manage_admins_and_users_but_not_owners(apps):
     store, call = apps["store"], apps["call"]
-    temp = create_account(store, "adam", "Adam Admin", "admin", "adam@example.com")
-    assert sign_in_first_time(call, "adam", temp)[1]["role"] == "admin"
-    assert call("POST", "/hubapi/v1/admin/accounts", {"username": "ada2", "group": "admin"})[0] == 200  # admins add admins
-    assert call("POST", "/hubapi/v1/admin/accounts", {"username": "una", "group": "user", "email": "una@example.com"})[0] == 200
-    assert call("POST", "/hubapi/v1/admin/accounts/una/group", {"group": "admin"})[0] == 200
-    assert call("POST", "/hubapi/v1/admin/accounts/una/group", {"group": "user"})[0] == 200
-    status, body = call("POST", "/hubapi/v1/admin/accounts", {"username": "own2", "group": "owner"})
+    temp = create_account(store, "adam@example.com", "Adam Admin", "admin")
+    assert sign_in_first_time(call, "adam@example.com", temp)[1]["role"] == "admin"
+    assert call("POST", "/hubapi/v1/admin/accounts", {"email": "ada2@example.com", "group": "admin"})[0] == 200  # admins add admins
+    assert call("POST", "/hubapi/v1/admin/accounts", {"email": "una@example.com", "group": "user"})[0] == 200
+    assert call("POST", "/hubapi/v1/admin/accounts/una%40example.com/group", {"group": "admin"})[0] == 200
+    assert call("POST", "/hubapi/v1/admin/accounts/una%40example.com/group", {"group": "user"})[0] == 200
+    status, body = call("POST", "/hubapi/v1/admin/accounts", {"email": "own2@example.com", "group": "owner"})
     assert status == 403 and "owners" in body["error"].lower()        # the owner list is the owners'
-    assert call("POST", "/hubapi/v1/admin/accounts/olive/reset", {})[0] == 403
-    assert call("POST", "/hubapi/v1/admin/accounts/olive/disable", {"disabled": True})[0] == 403
-    assert call("POST", "/hubapi/v1/admin/accounts/una/group", {"group": "owner"})[0] == 403
+    assert call("POST", "/hubapi/v1/admin/accounts/olive%40example.com/reset", {})[0] == 403
+    assert call("POST", "/hubapi/v1/admin/accounts/olive%40example.com/disable", {"disabled": True})[0] == 403
+    assert call("POST", "/hubapi/v1/admin/accounts/una%40example.com/group", {"group": "owner"})[0] == 403
     assert call("POST", "/hubapi/v1/admin/org", {"name": "Mine"})[0] == 403
-    assert call("POST", "/hubapi/v1/admin/accounts/adam/disable", {"disabled": True})[0] == 400  # not yourself
+    assert call("POST", "/hubapi/v1/admin/accounts/adam%40example.com/disable", {"disabled": True})[0] == 400  # not yourself
     assert call("GET", "/api/settings")[0] == 200                     # admins change the app's settings
 
 
 def test_the_last_owner_stays(apps):
     call = apps["call"]
-    sign_in_first_time(call, "olive", apps["owner_temp"])
-    status, body = call("POST", "/hubapi/v1/admin/accounts/olive/group", {"group": "admin"})
+    sign_in_first_time(call, "olive@example.com", apps["owner_temp"])
+    status, body = call("POST", "/hubapi/v1/admin/accounts/olive%40example.com/group", {"group": "admin"})
     assert status == 400 and "at least one owner" in body["error"]
-    assert call("POST", "/hubapi/v1/admin/accounts", {"username": "otto", "group": "owner"})[0] == 200
-    assert call("POST", "/hubapi/v1/admin/accounts/olive/group", {"group": "admin"})[0] == 200  # now there is another
+    assert call("POST", "/hubapi/v1/admin/accounts", {"email": "otto@example.com", "group": "owner"})[0] == 200
+    assert call("POST", "/hubapi/v1/admin/accounts/olive%40example.com/group", {"group": "admin"})[0] == 200  # now there is another
 
 
 def test_user_group_reviews_this_machine_and_cannot_touch_settings(apps):
     store, call = apps["store"], apps["call"]
-    temp = create_account(store, "una", "Una User", "user", "dev@example.com")
-    status, body = sign_in_first_time(call, "una", temp)
+    temp = create_account(store, "dev@example.com", "Dev User", "user")
+    status, body = sign_in_first_time(call, "dev@example.com", temp)
     assert status == 200 and body["view"] == "local"
     assert call("GET", "/api/state")[0] == 200
     s = call("GET", "/api/session")[1]
-    assert s["username"] == "una" and s["role"] == "user"
+    assert s["username"] == "dev@example.com" and s["role"] == "user"
     assert call("GET", "/hubapi/v1/machines")[0] == 401               # no fleet view
     assert call("GET", "/api/settings")[0] == 403
     assert call("POST", "/api/settings", {"hub_url": "https://evil.example.com"})[0] == 403
@@ -147,16 +147,16 @@ def test_user_group_reviews_this_machine_and_cannot_touch_settings(apps):
 
 def test_lockout_after_repeated_wrong_passwords(apps):
     store, call = apps["store"], apps["call"]
-    create_account(store, "una", "Una", "user")
+    create_account(store, "una@example.com", "Una", "user")
     for _ in range(5):
-        assert call("POST", "/api/signin", {"kind": "password", "username": "una", "password": "wrong"})[0] == 401
-    status, body = call("POST", "/api/signin", {"kind": "password", "username": "una", "password": "wrong"})
+        assert call("POST", "/api/signin", {"kind": "password", "username": "una@example.com", "password": "wrong"})[0] == 401
+    status, body = call("POST", "/api/signin", {"kind": "password", "username": "una@example.com", "password": "wrong"})
     assert status == 401 and "locked" in body["error"]
 
 
 def test_admin_changes_the_hub_and_everyone_signs_in_again(apps):
     call = apps["call"]
-    sign_in_first_time(call, "olive", apps["owner_temp"])
+    sign_in_first_time(call, "olive@example.com", apps["owner_temp"])
     assert call("POST", "/api/settings", {"hub_url": "http://hub.example.com"})[0] == 400            # passwords need HTTPS
     assert call("POST", "/api/settings", {"hub_url": "http://127.0.0.1:9"})[0] == 502                # nothing answers
     status, body = call("POST", "/api/settings", {"hub_url": apps["hub_url"]})
@@ -174,8 +174,8 @@ def test_admin_changes_the_hub_and_everyone_signs_in_again(apps):
 
 
 def test_first_run_admin_connects_the_app(store, tmp_path):
-    temp = create_org(store, "Acme", {"username": "olive", "name": "Olive"})
-    create_account(store, "una", "Una", "user")
+    temp = create_org(store, "Acme", {"email": "olive@example.com", "name": "Olive"})
+    create_account(store, "una@example.com", "Una", "user")
     hub, hubd, hub_url = start_hub(store)
     local, call, settings = start_app(tmp_path)  # not connected to any hub
     try:
@@ -183,8 +183,8 @@ def test_first_run_admin_connects_the_app(store, tmp_path):
         assert s["standalone"] is True and s["hub"] is None
         assert call("POST", "/api/signin", {"kind": "local"})[0] == 200  # works on this machine alone
         call("POST", "/api/signout", {})
-        assert call("POST", "/api/signin", {"kind": "setup", "hub_url": hub_url, "username": "una", "password": "x"})[0] == 401
-        status, body = call("POST", "/api/signin", {"kind": "setup", "hub_url": hub_url, "username": "olive", "password": temp})
+        assert call("POST", "/api/signin", {"kind": "setup", "hub_url": hub_url, "username": "una@example.com", "password": "x"})[0] == 401
+        status, body = call("POST", "/api/signin", {"kind": "setup", "hub_url": hub_url, "username": "olive@example.com", "password": temp})
         assert status == 200 and body["change_password"] is True and not settings.exists()
         status, body = call("POST", "/api/signin", {"kind": "new_password", "new": GOOD, "confirm": GOOD})
         assert status == 200 and body["view"] == "hub"
@@ -200,7 +200,7 @@ def test_first_run_admin_connects_the_app(store, tmp_path):
 
 def test_ended_hub_session_goes_back_to_sign_in(apps):
     call = apps["call"]
-    sign_in_first_time(call, "olive", apps["owner_temp"])
+    sign_in_first_time(call, "olive@example.com", apps["owner_temp"])
     assert call("GET", "/hubapi/v1/verify")[1]["ok"] is True
     apps["hub"].sessions.clear()  # the hub forgets the session (e.g. it restarted)
     status, body = call("GET", "/hubapi/v1/verify")

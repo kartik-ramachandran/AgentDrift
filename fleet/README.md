@@ -15,7 +15,7 @@
  └──────────────────────────────┘                   └──────────────────────────────┘
 ```
 
-**One organisation, one app, one sign-in.** The hub holds the organisation and its people. Everyone uses the same app, `agentdrift serve`, and signs in with a **username and password**; their **group** decides what they get:
+**One organisation, one app, one sign-in.** The hub holds the organisation and its people. Everyone uses the same app, `agentdrift serve`, and signs in with their **work email and a password**; their **group** decides what they get:
 
 - **User:** this machine's view. Review changes, then approve or reject them next to the files.
 - **Admin:** the fleet view, fetched from this hub through the local app, plus People & access (admins and users), machine tokens, the admin log and the app's **Settings**.
@@ -47,10 +47,11 @@ One hub is one organisation. Whoever creates it becomes its first **owner**.
 | **user** | each developer | in the app: their own machine; on the hub: only the machines they **own** | review and decide on their own machine |
 | worker (a token) | the reporter on each machine | — | send reports |
 
-- **Creating the organisation:** when the hub starts without one, it prints a one-time **setup code** on its console. Open the hub, enter the code, the organisation's name and your own account: you are its first owner. Or run `agentdrift-fleet hub org create --name Acme --owner olive --email olive@acme.com`, which prints a one-time password.
-- **Adding people:** owners and admins add people on People & access (or `hub account create --username jane --group user --email jane@acme.com`). Each new account, and each password reset, gets a **one-time password** shown once; the person chooses their own at the first sign-in.
-- **Passwords:** at least 12 characters, not containing the username, stored as salted scrypt hashes. Five wrong attempts lock the account for 15 minutes. Resetting or disabling an account ends its sessions. There is always at least one owner, and nobody can disable themselves.
-- **How ownership works:** a machine belongs to the email on the worker token an admin issued for it. A user-group member whose account has that email sees it on the hub. Admins can reassign a machine on People & access. A report can't change its own machine's owner.
+- **Creating the organisation:** when the hub starts without one, it prints a one-time **setup code** on its console. Open the hub, enter the code, the organisation's name and your own account: you are its first owner. Or run `agentdrift-fleet hub org create --name Acme --owner olive@acme.com`, which prints a one-time password.
+- **Adding people:** owners and admins add people on People & access (or `hub account create --email jane@acme.com --group user --name "Jane Doe"`). Each new account, and each password reset, gets a **one-time password** shown once; the person chooses their own at the first sign-in.
+- **Usernames are work emails.** Each person signs in with their email address; it is also what links a user to the machines they own.
+- **Passwords:** at least 12 characters, not containing the email name, stored as salted scrypt hashes. Five wrong attempts lock the account for 15 minutes. Resetting or disabling an account ends its sessions. There is always at least one owner, and nobody can disable themselves.
+- **How ownership works:** a machine belongs to the email on the worker token an admin issued for it. A user-group member signed in with that email sees it on the hub. Admins can reassign a machine on People & access. A report can't change its own machine's owner.
 - **Scoping is enforced in the database queries,** not just in the UI. A user who asks for another person's machine or change gets 404.
 - **Every action is recorded** in the append-only admin log: the organisation's creation and renaming, accounts created, reset, regrouped, disabled or enabled, tokens created or revoked, owners changed.
 - **Personal tokens from earlier versions** (`user`, `auditor`, `admin`) still sign in until revoked; People & access lists them separately.
