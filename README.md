@@ -84,6 +84,13 @@ Common flags: `--root DIR`, `--dir STATE_DIR`, `--user`, `--live-mcp`.
 
 ## Dashboard (`agentdrift serve`)
 
+**One app, with sign-in.** Open it and choose how to sign in:
+
+- **Continue as yourself (this machine)**: the local view. Review and decide on this machine's agent changes, next to the files.
+- **Admin or auditor**: enter your fleet-hub token and the same app shows the whole fleet (timeline, machines, denials, integrity and, for admins, People & access). The app signs in to the hub for you and relays its data; the hub session stays inside the local app, so your browser never holds hub credentials.
+- **Where the hub address comes from:** `agentdrift serve --hub URL`, `hub_url` in `.agentdrift/config.yaml`, or the hub this machine's worker reports to. You can also type it on the sign-in screen.
+
+
 A local web app with five pages:
 
 - **Overview:** whether `check` would pass, the pending changes by severity, every surface by ecosystem (Claude Code, Managed Agents, MCP, GitHub Copilot, Microsoft 365 Copilot, Ollama), the highest risks and recent decisions. Every chart has a table view.
@@ -104,7 +111,7 @@ Agent denials are opt-in (`--agent-logs` or `agent_logs: true`) because they com
 
 ## Fleet audit (organisation-wide)
 
-[fleet/](fleet/) holds **agentdrift fleet**, a separate package. It uses the same web app as `agentdrift serve`: locally the app reviews and decides; on the hub it audits, and what it shows depends on the person's role (user, auditor or admin). A worker on each machine reports agent configuration, repo decisions and agent denials to a central PostgreSQL hub. The hub keeps an append-only, hash-chained audit trail, and its read-only audit UI shows what changed across the organisation, where and when, and what happened around each change. See [fleet/README.md](fleet/README.md).
+[fleet/](fleet/) holds **agentdrift fleet**, a separate package. There is still only one app: sign in to `agentdrift serve` as yourself for this machine, or as an admin or auditor for the fleet. A worker on each machine reports agent configuration, repo decisions and agent denials to a central PostgreSQL hub. The hub keeps an append-only, hash-chained audit trail, and its read-only audit UI shows what changed across the organisation, where and when, and what happened around each change. See [fleet/README.md](fleet/README.md).
 
 ## How approval works
 

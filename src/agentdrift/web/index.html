@@ -450,6 +450,12 @@ dialog.palette { margin-top: 12vh; }
 .hero .figure .l { text-align: right; }
 .login { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px; background: radial-gradient(800px 400px at 20% 0%, var(--accent-soft), transparent 60%), var(--bg); }
 .login .sheet { width: min(440px, 100%); padding: 28px; }
+.login .sheet.wide { width: min(560px, 100%); }
+.signin-choice { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); }
+.signin-choice .t { flex: 1; min-width: 0; } .signin-choice .t b { display: block; } .signin-choice .t span { color: var(--muted); font-size: 12.5px; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: 12px; text-transform: uppercase; letter-spacing: .7px; margin: 18px 0; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.login label.lbl { display: block; font-weight: 600; font-size: 13px; margin: 10px 0 6px; }
 .login h1 { margin: 16px 0 6px; font-size: 22px; } .login p { color: var(--muted); margin: 0 0 18px; }
 .login input { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; background: var(--bg-soft); }
 .login input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--focus); background: var(--panel); }
@@ -515,7 +521,11 @@ dialog.palette { margin-top: 12vh; }
 const TOKEN = document.querySelector('meta[name="agentdrift-token"]').content;
 // One app, two homes: "local" when served by `agentdrift serve` on a developer's machine (review and
 // decide), "hub" when served by `agentdrift-fleet hub` (audit; what you see depends on your role).
-const MODE = document.querySelector('meta[name="agentdrift-mode"]').content === "hub" ? "hub" : "local";
+const HOST = document.querySelector('meta[name="agentdrift-mode"]').content === "hub" ? "hub" : "local";
+// Where the app is served (HOST) and what it shows (MODE). Served locally, signing in decides the view:
+// this machine's user -> local view; a hub admin or auditor -> the fleet view, relayed by this app.
+let MODE = HOST;
+let HUB_URL = null;  // the hub this local app relays to, when an admin or auditor signed in
 const SEV = ["info", "low", "medium", "high", "critical"];
 const rank = (s) => (s ? SEV.indexOf(s) : -1);
 const ECO = {
@@ -716,6 +726,7 @@ async function api(path, body) {
   if (body !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
   const res = await fetch(path, opts);
   let data = {}; try { data = await res.json(); } catch (_) { data = { error: res.statusText }; }
+  if (res.status === 401 && data.signin && HOST === "local") { showSignIn(data.error); }
   return { ok: res.ok, status: res.status, data };
 }
 async function load() {
@@ -773,7 +784,8 @@ function renderChrome() {
     $("me").replaceChildren(h("div", { class: "me", title: `Windows account: ${S.account}` }, avatar(S.identity, "lg"),
       h("div", { class: "who" }, h("div", { class: "name", text: name }), mail ? h("div", { class: "mail", text: mail.replace(/>$/, "") }) : null,
         S.signing.key ? h("div", { class: "sig", title: S.signing.fingerprint || "" }, icon("key", "i xs"), S.signing.verifying ? "Signing · verified approvers" : "Signing decisions")
-          : h("div", { class: "sig off" }, icon("key", "i xs"), "Not signing"))));
+          : h("div", { class: "sig off" }, icon("key", "i xs"), "Not signing")),
+      h("button", { class: "icon-btn sm", type: "button", title: "Sign out", style: { marginLeft: "auto" }, onclick: signOut }, icon("logout", "i sm"))));
     $("scanned").textContent = ui.loading ? "Scanning…" : `Scanned ${rel(S.scanned_at)}`;
   }
   const page = PAGES.find((p) => p.id === ui.route.page);
@@ -1448,10 +1460,13 @@ const HubApp = (() => {
     return ids.map((id, i) => ({ id, label: role === "user" && ALL[id][1] ? ALL[id][1] : ALL[id][0], key: i < 9 ? String(i + 1) : "" }));
   }
   async function api(path, body) {
-    const opts = { credentials: "same-origin", headers: { "X-Agentdrift": "1" } };
+    // Served by the hub: talk to it directly. Served locally: go through this app's relay (/hubapi),
+    // which holds the hub session, so the browser never handles hub credentials.
+    const url = HOST === "local" ? (path === "/auth/logout" ? "/api/signout" : path.replace(/^\/api\/v1\//, "/hubapi/v1/")) : path;
+    const opts = { credentials: "same-origin", headers: { "X-Agentdrift": "1", "X-Agentdrift-Token": TOKEN } };
     if (body !== undefined) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
-    const res = await fetch(path, opts); let data = {}; try { data = await res.json(); } catch (_) {}
-    if (res.status === 401 && path !== "/auth/login") { hs.me = null; login(); throw new Error("signed out"); }
+    const res = await fetch(url, opts); let data = {}; try { data = await res.json(); } catch (_) {}
+    if (res.status === 401 && path !== "/auth/login") { hs.me = null; HOST === "local" ? showSignIn(data.error) : login(); throw new Error("signed out"); }
     if (!res.ok) throw new Error(data.error || res.statusText);
     return data;
   }
@@ -1481,12 +1496,12 @@ const HubApp = (() => {
     $("menu").replaceChildren(...PAGES.map((pg) => h("a", { href: `#/${pg.id}`,
       "aria-current": ui.route.page === pg.id || (pg.id === "timeline" && ui.route.page === "event") || (pg.id === "machines" && ui.route.page === "machine") ? "page" : null },
       icon(pg.id), pg.label, h("span", { style: { marginLeft: "auto" } }), pg.key ? h("kbd", { text: pg.key }) : null)));
-    $("workspace").replaceChildren(h("div", { class: "eyebrow", text: "Fleet hub" }), h("div", { class: "v", text: location.host }),
+    $("workspace").replaceChildren(h("div", { class: "eyebrow", text: "Fleet hub" }), h("div", { class: "v", text: HUB_URL ? new URL(HUB_URL).host : location.host, title: HUB_URL || location.origin }),
       h("div", { class: "s", text: seesAll() ? "Every machine reporting to this hub" : "The machines you own" }));
     $("me").replaceChildren(h("div", { class: "me" }, avatar(hs.me || "?", "lg"),
       h("div", { class: "who" }, h("div", { class: "name", text: hs.me || "" }), h("div", { class: "mail", text: hs.email || "" }),
         h("div", { class: "sig", style: { color: hs.role === "admin" ? "var(--crit-ink)" : hs.role === "auditor" ? "var(--accent)" : "var(--good-ink)" } }, icon("shieldok", "i xs"), ROLE_LABEL[hs.role] || hs.role)),
-      h("button", { class: "icon-btn sm", type: "button", title: "Sign out", style: { marginLeft: "auto" }, onclick: async () => { await api("/auth/logout", {}); location.reload(); } }, icon("logout", "i sm"))));
+      h("button", { class: "icon-btn sm", type: "button", title: "Sign out", style: { marginLeft: "auto" }, onclick: async () => { if (HOST === "local") return signOut(); await api("/auth/logout", {}); location.reload(); } }, icon("logout", "i sm"))));
     const page = PAGES.find((p) => p.id === ui.route.page);
     $("crumbs").replaceChildren(...(page ? [h("b", { text: page.label })]
       : [h("a", { href: ui.route.page === "event" ? "#/timeline" : "#/machines", text: ui.route.page === "event" ? PAGES[1].label : PAGES[2].label }), icon("chevron", "i xs"),
@@ -1849,15 +1864,52 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("resize", () => placeThumbs());
 // Re-scan when the window regains focus (files may have been edited), but never while typing.
-if (MODE === "hub") {
-  HubApp.boot();
-} else {
+// ---------------------------------------------------------------- sign in (one app: the role decides the view)
+async function showSignIn(message = "") {
+  document.querySelector(".app").classList.add("hidden");
+  const old = $("login"); if (old) old.remove();
+  const { data: s } = await api("/api/session");
+  const me = s.local || {};
+  const err = h("div", { class: "error", role: "alert", text: message || "" });
+  const hubUrl = h("input", { type: "url", value: s.hub_url || "", placeholder: "https://agentdrift.example.com", "aria-label": "Hub address" });
+  const token = h("input", { type: "password", placeholder: "Your admin or auditor token", autocomplete: "off", "aria-label": "Hub token" });
+  const signIn = async (body) => {
+    err.textContent = "";
+    const { ok, data } = await api("/api/signin", body);
+    if (!ok) { err.textContent = data.error || "Sign-in failed"; return; }
+    location.hash = "#/overview"; location.reload();
+  };
+  token.addEventListener("keydown", (e) => { if (e.key === "Enter") signIn({ kind: "hub", hub_url: hubUrl.value, token: token.value }); });
+  const name = me.name || me.account || "this machine's user";
+  document.body.append(h("div", { class: "login", id: "login" }, h("div", { class: "sheet wide" },
+    h("img", { class: "logo", src: document.querySelector('link[rel="icon"]').href, alt: "" }),
+    h("h1", { text: "Sign in to agentdrift" }),
+    h("p", {}, "One app for everyone. Sign in as yourself to review and decide on this machine's agent changes, or as an admin or auditor to see the whole fleet."),
+    h("div", { class: "signin-choice" }, AVATAR_(name, "lg"),
+      h("div", { class: "t" }, h("b", { text: `Continue as ${name}` }), h("span", { text: `${me.email || me.account || ""} · this machine` })),
+      h("button", { class: "btn primary", type: "button", onclick: () => signIn({ kind: "local" }) }, "Continue", icon("arrow", "i sm arrow"))),
+    h("div", { class: "or", text: "or" }),
+    h("div", {}, h("b", {}, icon("shieldok", "i sm"), " Admin or auditor"), h("div", { class: "muted", style: { fontSize: "12.5px", marginTop: "2px" }, text: "Opens the fleet hub with your personal hub token." }),
+      h("label", { class: "lbl", text: "Hub address" }), hubUrl, h("label", { class: "lbl", text: "Token" }), token,
+      h("button", { class: "btn", type: "button", style: { width: "100%", marginTop: "12px" }, onclick: () => signIn({ kind: "hub", hub_url: hubUrl.value, token: token.value }) }, icon("key", "i sm"), "Sign in to the fleet hub")),
+    h("div", { style: { height: "10px" } }), err)));
+}
+async function signOut() {
+  await api("/api/signout", {});
+  location.hash = ""; location.reload();
+}
+async function startLocal() {
+  const { ok, data } = await api("/api/session");
+  if (!ok || !data.signed_in) return showSignIn();
+  if (data.view === "hub") { MODE = "hub"; HUB_URL = data.hub_url; HubApp.boot(); return; }
+  MODE = "local";
   window.addEventListener("focus", () => { const t = document.activeElement && document.activeElement.tagName; if (ui.S && t !== "TEXTAREA" && t !== "INPUT") load(); });
   setInterval(() => { if (ui.S) $("scanned").textContent = ui.loading ? "Scanning…" : `Scanned ${rel(ui.S.scanned_at)}`; }, 30000);
   parseRoute();
   render();
   load();
 }
+if (HOST === "hub") HubApp.boot(); else startLocal();
 </script>
 </body>
 </html>

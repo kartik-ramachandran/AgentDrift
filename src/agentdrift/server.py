@@ -15,10 +15,16 @@ from __future__ import annotations
 
 import base64
 import json
+import os
+import re
 import secrets
 import sys
 import threading
+import urllib.error
+import urllib.request
 import webbrowser
+from pathlib import Path
+from urllib.parse import urlparse
 from collections import defaultdict
 from datetime import datetime, timezone
 from http import HTTPStatus
@@ -225,7 +231,57 @@ def handle_reject(ws: Workspace, body: dict[str, Any]) -> dict[str, Any]:
     return {"rejected": [c["surface"] for c in changes], "by": signing.display_name(ws.who()), "signed": ws.signing_key() is not None}
 
 
-def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], denials: DenialFeed):
+# --- one app, one sign-in -----------------------------------------------------------------------------
+# The person at this machine signs in as themselves and gets this machine's view (review and decide).
+# An admin or auditor signs in with their fleet-hub token and gets the fleet view: this server signs in
+# to the hub on their behalf, keeps the hub session to itself, and relays the hub's read API.
+
+HUB_PATH = re.compile(r"^/hubapi(/v1/[A-Za-z0-9_./%-]*)$")
+
+
+def default_hub_url(ws: Workspace) -> str | None:
+    if ws.config.hub_url:
+        return ws.config.hub_url
+    if os.environ.get("AGENTDRIFT_HUB_URL"):
+        return os.environ["AGENTDRIFT_HUB_URL"]
+    worker = Path(os.environ.get("AGENTDRIFT_WORKER_HOME") or Path.home() / ".agentdrift-worker") / "config.json"
+    try:
+        return json.loads(worker.read_text(encoding="utf-8")).get("hub") or None
+    except (OSError, ValueError):
+        return None
+
+
+class Session:
+    def __init__(self, hub_url: str | None):
+        self.hub_url = hub_url
+        self.reset()
+
+    def reset(self) -> None:
+        self.view: str | None = None      # "local" | "hub"
+        self.who: str | None = None
+        self.role: str | None = None
+        self.email: str | None = None
+        self.hub_cookie: str | None = None
+
+
+def hub_call(base: str, method: str, path: str, cookie: str | None = None, body: bytes | None = None, timeout: float = 30) -> tuple[int, bytes, dict[str, str]]:
+    """One request to the fleet hub, as a same-origin client of it."""
+    parts = urlparse(base)
+    headers = {"Origin": f"{parts.scheme}://{parts.netloc}", "X-Agentdrift": "1", "Accept": "application/json"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    if cookie:
+        headers["Cookie"] = f"adh_session={cookie}"
+    req = urllib.request.Request(base.rstrip("/") + path, data=body, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, resp.read(), dict(resp.headers)
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read(), dict(exc.headers or {})
+
+
+def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], denials: DenialFeed, session: Session | None = None):
+    session = session or Session(default_hub_url(ws))
     web = resources.files("agentdrift").joinpath("web")
     # Inlined as a data: URI (the CSP allows only data: images). Prefer the 128 px copy: the 1.3 MB
     # original would be embedded twice (sidebar + tab icon) on every page load.
@@ -284,15 +340,85 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
         def _reject(self, status: int, message: str) -> None:
             self._json(status, {"error": message})
 
+        def _signin(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+            kind = body.get("kind")
+            if kind == "local":
+                who = ws.who()
+                session.reset()
+                session.view, session.who, session.role, session.email = "local", signing.display_name(who), "user", who.get("email")
+                return HTTPStatus.OK, {"view": "local", "who": session.who}
+            if kind != "hub":
+                return HTTPStatus.BAD_REQUEST, {"error": "choose how to sign in"}
+            url = str(body.get("hub_url") or session.hub_url or "").strip().rstrip("/")
+            parts = urlparse(url)
+            if parts.scheme not in ("http", "https") or not parts.netloc:
+                return HTTPStatus.BAD_REQUEST, {"error": "enter the hub address, e.g. https://agentdrift.example.com"}
+            try:
+                status, raw, headers = hub_call(url, "POST", "/auth/login", body=json.dumps({"token": str(body.get("token", ""))}).encode())
+            except (OSError, ValueError) as exc:
+                return HTTPStatus.BAD_GATEWAY, {"error": f"could not reach the hub at {url}: {exc}"}
+            if status != 200:
+                try:
+                    message = json.loads(raw).get("error") or "sign-in failed"
+                except ValueError:
+                    message = f"the hub answered HTTP {status}"
+                return HTTPStatus.UNAUTHORIZED, {"error": message}
+            info = json.loads(raw)
+            cookie = re.search(r"adh_session=([^;]+)", headers.get("Set-Cookie", "") or "")
+            session.reset()
+            session.hub_url = url
+            if info.get("role") in ("admin", "auditor") and cookie:
+                session.view, session.who, session.role, session.email, session.hub_cookie = "hub", info.get("who"), info.get("role"), info.get("email"), cookie.group(1)
+                return HTTPStatus.OK, {"view": "hub", "who": session.who, "role": session.role}
+            # A personal user token: people use this machine's view; deciding happens here, next to the files.
+            hub_call(url, "POST", "/auth/logout", cookie.group(1) if cookie else None, b"{}")
+            who = ws.who()
+            session.view, session.who, session.role, session.email = "local", signing.display_name(who), "user", who.get("email")
+            return HTTPStatus.OK, {"view": "local", "who": session.who, "note": "User tokens open this machine's view."}
+
+        def _relay(self, method: str) -> None:
+            """Fleet view: pass the hub's read API (and admin actions) through, with the hub session kept here."""
+            if session.view != "hub" or not session.hub_url:
+                return self._json(HTTPStatus.UNAUTHORIZED, {"error": "sign in as an admin or auditor first", "signin": True})
+            path, _, query = self.path.partition("?")
+            match = HUB_PATH.match(path)
+            if not match or ".." in path:
+                return self._reject(HTTPStatus.NOT_FOUND, "not found")
+            body = None
+            if method == "POST":
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > MAX_BODY:
+                    return self._reject(HTTPStatus.BAD_REQUEST, "bad request size")
+                body = self.rfile.read(length) if length else b"{}"
+            try:
+                status, raw, _ = hub_call(session.hub_url, method, "/api" + match.group(1) + (f"?{query}" if query else ""), session.hub_cookie, body)
+            except (OSError, ValueError) as exc:
+                return self._reject(HTTPStatus.BAD_GATEWAY, f"could not reach the hub: {exc}")
+            if status == 401:
+                session.reset()
+                return self._json(HTTPStatus.UNAUTHORIZED, {"error": "your hub session ended; sign in again", "signin": True})
+            return self._send(status, raw, "application/json; charset=utf-8")
+
         def do_GET(self) -> None:  # noqa: N802
             if not self._host_ok():
                 return self._reject(HTTPStatus.FORBIDDEN, "unexpected Host header")
             if self.path in {"/", "/index.html"}:
                 return self._send(HTTPStatus.OK, page().encode("utf-8"), "text/html; charset=utf-8")
-            if not self.path.startswith("/api/"):
+            if not self.path.startswith(("/api/", "/hubapi/")):
                 return self._reject(HTTPStatus.NOT_FOUND, "not found")
             if not self._token_ok():
                 return self._reject(HTTPStatus.FORBIDDEN, "missing or wrong token")
+            if self.path == "/api/session":
+                who = ws.who()
+                return self._json(HTTPStatus.OK, {
+                    "signed_in": session.view is not None, "view": session.view, "who": session.who, "role": session.role,
+                    "email": session.email, "hub_url": session.hub_url,
+                    "local": {"name": who.get("name"), "email": who.get("email"), "account": who.get("account")},
+                })
+            if self.path.startswith("/hubapi/"):
+                return self._relay("GET")
+            if session.view != "local":
+                return self._json(HTTPStatus.UNAUTHORIZED, {"error": "sign in first", "signin": True})
             if self.path == "/api/state":
                 try:
                     return self._json(HTTPStatus.OK, build_state(ws))
@@ -310,9 +436,21 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                 return self._reject(HTTPStatus.FORBIDDEN, "cross-origin request refused")
             if not self._token_ok():
                 return self._reject(HTTPStatus.FORBIDDEN, "missing or wrong token")
-            handlers = {"/api/approve": handle_approve, "/api/reject": handle_reject}
+            if self.path.startswith("/hubapi/"):
+                return self._relay("POST")
+            if self.path == "/api/signout":
+                if session.hub_cookie and session.hub_url:
+                    try:
+                        hub_call(session.hub_url, "POST", "/auth/logout", session.hub_cookie, b"{}")
+                    except (OSError, ValueError):
+                        pass
+                session.reset()
+                return self._json(HTTPStatus.OK, {"ok": True})
+            handlers = {"/api/approve": handle_approve, "/api/reject": handle_reject, "/api/signin": self._signin}
             if self.path not in handlers:
                 return self._reject(HTTPStatus.NOT_FOUND, "not found")
+            if self.path != "/api/signin" and session.view != "local":
+                return self._json(HTTPStatus.UNAUTHORIZED, {"error": "sign in first", "signin": True})
             if not self.headers.get("Content-Type", "").startswith("application/json"):
                 return self._reject(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "expected application/json")
             length = int(self.headers.get("Content-Length") or 0)
@@ -325,7 +463,9 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
             if not isinstance(body, dict):
                 return self._reject(HTTPStatus.BAD_REQUEST, "invalid request")
             try:
-                result = handlers[self.path](ws, body)
+                result = handlers[self.path](ws, body) if self.path != "/api/signin" else self._signin(body)
+                if isinstance(result, tuple):
+                    return self._json(*result)
             except DecisionRejected as exc:
                 return self._reject(HTTPStatus.UNPROCESSABLE_ENTITY, str(exc))
             except StaleReview as exc:
@@ -338,19 +478,20 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
     return Handler
 
 
-def create_server(ws: Workspace, port: int = 8765, agent_logs: bool = False) -> tuple[HTTPServer, str, str]:
+def create_server(ws: Workspace, port: int = 8765, agent_logs: bool = False, hub_url: str | None = None) -> tuple[HTTPServer, str, str]:
     token = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(16)
     port_ref = [port]
     denials = DenialFeed(ws, agent_logs)
-    httpd = HTTPServer(("127.0.0.1", port), make_handler(ws, token, nonce, port_ref, denials))
+    session = Session(hub_url or default_hub_url(ws))
+    httpd = HTTPServer(("127.0.0.1", port), make_handler(ws, token, nonce, port_ref, denials, session))
     port_ref[0] = httpd.server_address[1]
     return httpd, f"http://127.0.0.1:{port_ref[0]}/", token
 
 
-def serve(ws: Workspace, port: int = 8765, open_browser: bool = True, agent_logs: bool = False) -> int:
+def serve(ws: Workspace, port: int = 8765, open_browser: bool = True, agent_logs: bool = False, hub_url: str | None = None) -> int:
     try:
-        httpd, url, _ = create_server(ws, port, agent_logs)
+        httpd, url, _ = create_server(ws, port, agent_logs, hub_url)
     except OSError as exc:
         print(f"agentdrift serve: cannot listen on 127.0.0.1:{port} ({exc}). Try --port 0.", file=sys.stderr)
         return 2

@@ -35,6 +35,10 @@ live_mcp: false
 # (reads local session transcripts; only tool, redacted command preview, reason, time, project).
 agent_logs: false
 
+# The organisation's fleet hub. Admins and auditors who sign in to this app with their hub token
+# see the fleet; everyone else sees this machine. Defaults to the hub this machine's worker reports to.
+# hub_url: https://agentdrift.example.com
+
 # Surface ids (glob) to leave out entirely, e.g. "memory:docs/**".
 ignore: []
 
@@ -58,6 +62,7 @@ class Config:
     overrides: list[Override] = field(default_factory=list)
     signing_key: str | None = None
     agent_logs: bool = False
+    hub_url: str | None = None
 
     @classmethod
     def load(cls, path: Path) -> "Config":
@@ -87,4 +92,5 @@ class Config:
             overrides=overrides,
             signing_key=str(data["signing_key"]) if data.get("signing_key") else None,
             agent_logs=bool(data.get("agent_logs", False)),
+            hub_url=str(data["hub_url"]) if data.get("hub_url") else None,
         )

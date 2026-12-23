@@ -122,6 +122,7 @@ def server(tmp_path):
         conn.request("GET", "/api/state", headers={"Host": f"127.0.0.1:{port}", "X-Agentdrift-Token": token})
         return json.loads(conn.getresponse().read())
 
+    assert post("/api/signin", {"kind": "local"})[0] == 200
     yield root, post, state
     httpd.shutdown()
     httpd.server_close()

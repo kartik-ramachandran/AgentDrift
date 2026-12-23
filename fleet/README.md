@@ -15,10 +15,12 @@
  └──────────────────────────────┘                   └──────────────────────────────┘
 ```
 
-**One app, two homes.** The hub serves the same web app as the local `agentdrift serve` dashboard, so it looks and works the same everywhere:
+**One app, with sign-in.** Everyone uses the same app, `agentdrift serve`, and what it shows depends on who signs in:
 
-- **Local user hub** (`agentdrift serve` on a developer's machine): review changes, then approve or reject them next to the files.
-- **Admin hub** (`agentdrift-fleet hub`): audit across the fleet. **What you see depends on your role.** People see their own machines; auditors and admins see everything.
+- **Continue as yourself:** this machine's view. Review changes, then approve or reject them next to the files.
+- **Admin or auditor** (hub token): the fleet view, fetched from this hub through the local app. Auditors read everything; admins also get People & access and the Admin log.
+
+The hub also serves the same app at its own address, for people signing in through single sign-on without the local app; there, a user sees only the machines they own.
 
 The hub **audits; it does not approve**. Approvals stay where they are today: in each repository's `.agentdrift/` baseline, reviewed through git and CODEOWNERS. The hub shows those approvals and rejections next to everything else.
 

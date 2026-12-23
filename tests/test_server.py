@@ -50,6 +50,8 @@ def dashboard(tmp_path):
         conn.close()
         return resp.status, dict(resp.getheaders()), raw
 
+    # One app with sign-in: these tests act as the person at this machine.
+    assert call("POST", "/api/signin", {"kind": "local"}, headers={"X-Agentdrift-Token": token})[0] == 200
     yield call, token, tmp_path
     httpd.shutdown()
     httpd.server_close()
@@ -172,3 +174,35 @@ def test_approve_only_the_reviewed_surfaces_even_with_glob_like_ids(dashboard):
     assert call("POST", "/api/approve", good_request(st, [sid]), headers={"X-Agentdrift-Token": token})[0] == 200
     baseline = json.loads((root / ".agentdrift" / "baseline.json").read_text(encoding="utf-8"))
     assert list(baseline["surfaces"]) == [sid]  # "memory:app/a/CLAUDE.md" matches the glob but was not reviewed
+
+
+def test_sign_in_decides_the_view(tmp_path):
+    (tmp_path / "CLAUDE.md").write_text("Be careful.\n", encoding="utf-8")
+    ws = Workspace.open(tmp_path, None, False, False)
+    httpd, url, token = create_server(ws, port=0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    host = f"127.0.0.1:{httpd.server_address[1]}"
+
+    def call(method, path, body=None):
+        conn = http.client.HTTPConnection(host, timeout=30)
+        headers = {"Host": host, "X-Agentdrift-Token": token}
+        if body is not None:
+            headers.update({"Content-Type": "application/json", "Origin": f"http://{host}"})
+        conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+        r = conn.getresponse()
+        return r.status, json.loads(r.read() or b"{}")
+
+    try:
+        status, session = call("GET", "/api/session")
+        assert status == 200 and session["signed_in"] is False and session["local"]["name"] == "Tester"
+        status, body = call("GET", "/api/state")
+        assert status == 401 and body["signin"] is True          # nothing until someone signs in
+        assert call("GET", "/hubapi/v1/summary")[0] == 401         # no fleet view without an admin sign-in
+        assert call("POST", "/api/signin", {"kind": "hub", "hub_url": "not a url", "token": "x"})[0] == 400
+        assert call("POST", "/api/signin", {"kind": "local"}) == (200, {"view": "local", "who": "Tester <tester@example.com>"})
+        assert call("GET", "/api/state")[0] == 200
+        assert call("POST", "/api/signout", {})[0] == 200
+        assert call("GET", "/api/state")[0] == 401
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

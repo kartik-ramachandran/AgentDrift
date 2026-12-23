@@ -91,6 +91,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--no-browser", action="store_true", help="do not open a browser window")
     p.add_argument("--agent-logs", action="store_true", default=None,
                    help="also show tool calls Claude Code / Copilot recorded as denied (reads local session transcripts)")
+    p.add_argument("--hub", metavar="URL", help="fleet hub for admin/auditor sign-in (default: config hub_url, or this machine's worker enrollment)")
     p.set_defaults(func=cmd_serve)
 
     p = sub.add_parser("scan", parents=[common], help="print the current inventory of agent surfaces")
@@ -232,7 +233,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     ws = _workspace(args)
     agent_logs = ws.config.agent_logs if args.agent_logs is None else args.agent_logs
-    return serve(ws, port=args.port, open_browser=not args.no_browser, agent_logs=agent_logs)
+    return serve(ws, port=args.port, open_browser=not args.no_browser, agent_logs=agent_logs, hub_url=args.hub)
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
