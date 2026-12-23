@@ -14,7 +14,7 @@
 <g stroke="#ffffff" stroke-opacity=".035"><path d="M40 0V900"/><path d="M80 0V900"/><path d="M120 0V900"/><path d="M160 0V900"/><path d="M200 0V900"/><path d="M240 0V900"/><path d="M280 0V900"/><path d="M320 0V900"/><path d="M360 0V900"/><path d="M400 0V900"/><path d="M440 0V900"/><path d="M480 0V900"/><path d="M520 0V900"/><path d="M560 0V900"/><path d="M600 0V900"/><path d="M640 0V900"/><path d="M680 0V900"/><path d="M720 0V900"/><path d="M760 0V900"/><path d="M800 0V900"/><path d="M840 0V900"/><path d="M880 0V900"/><path d="M920 0V900"/><path d="M960 0V900"/><path d="M1000 0V900"/><path d="M1040 0V900"/><path d="M1080 0V900"/><path d="M1120 0V900"/><path d="M1160 0V900"/><path d="M1200 0V900"/><path d="M1240 0V900"/><path d="M1280 0V900"/><path d="M1320 0V900"/><path d="M1360 0V900"/><path d="M1400 0V900"/><path d="M0 40H1440"/><path d="M0 80H1440"/><path d="M0 120H1440"/><path d="M0 160H1440"/><path d="M0 200H1440"/><path d="M0 240H1440"/><path d="M0 280H1440"/><path d="M0 320H1440"/><path d="M0 360H1440"/><path d="M0 400H1440"/><path d="M0 440H1440"/><path d="M0 480H1440"/><path d="M0 520H1440"/><path d="M0 560H1440"/><path d="M0 600H1440"/><path d="M0 640H1440"/><path d="M0 680H1440"/><path d="M0 720H1440"/><path d="M0 760H1440"/><path d="M0 800H1440"/><path d="M0 840H1440"/><path d="M0 880H1440"/></g>
 <text x="48" y="66" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="30" font-weight="800" fill="url(#shine)" text-anchor="start" letter-spacing="-0.6">agentdrift</text>
 <text x="212" y="66" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="30" font-weight="300" fill="#ffffff" text-anchor="start" letter-spacing="-0.6" opacity=".75">architecture</text>
-<text x="48" y="94" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="500" fill="#c9c6f0" text-anchor="start">Detect what changed in your agents. A person decides. Everything stays on the record.</text>
+<text x="48" y="94" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="500" fill="#c9c6f0" text-anchor="start">Every change to your AI agents, every decision about it, on a record you can prove.</text>
 <rect x="40" y="124" width="920" height="640" rx="30" fill="#ffffff" fill-opacity=".035" stroke="#ffffff" stroke-opacity=".12"/>
 <circle cx="68" cy="154" r="5" fill="#52e0b1"/>
 <text x="82" y="159" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="start">Each developer machine</text>
@@ -24,8 +24,8 @@
 <text x="1042" y="159" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="start">Continuous integration</text>
 <text x="1374" y="159" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#8f8bc4" text-anchor="end" letter-spacing="1.4">IN THE REPO</text>
 <rect x="1000" y="348" width="400" height="416" rx="30" fill="#ffffff" fill-opacity=".035" stroke="#ffffff" stroke-opacity=".12"/>
-<circle cx="1028" cy="378" r="5" fill="#ff6b5b"/>
-<text x="1042" y="383" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="start">Fleet hub</text>
+<circle cx="1028" cy="378" r="5" fill="#52e0b1"/>
+<text x="1042" y="383" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#ffffff" text-anchor="start">Audit hub</text>
 <text x="1374" y="383" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#8f8bc4" text-anchor="end" letter-spacing="1.4">OPTIONAL · SELF-HOSTED</text>
 <rect x="72" y="176" width="268" height="200" rx="20" fill="url(#card)" stroke="#ffffff" stroke-opacity=".13"/>
 <rect x="90" y="194" width="36" height="36" rx="11" fill="#a5a0ff" fill-opacity="0.16"/>
@@ -69,8 +69,8 @@
 <g transform="translate(727.0 203.0) scale(0.75)" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><path d="M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M18 9a9 9 0 0 1-9 9"/></g>
 <text x="766" y="210" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="start">.agentdrift/</text>
 <text x="766" y="232" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#c9c6f0" text-anchor="start">approved baseline</text>
-<text x="766" y="251" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start">decision history</text>
-<text x="766" y="270" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start">SSH-signed, in git</text>
+<text x="766" y="251" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start">signed decisions</text>
+<text x="766" y="270" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start">full history, in git</text>
 <rect x="700" y="402" width="230" height="134" rx="20" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.13" stroke-width="1"/>
 <rect x="718" y="420" width="36" height="36" rx="11" fill="#a5a0ff" fill-opacity="0.16"/>
 <g transform="translate(727.0 429.0) scale(0.75)" fill="none" stroke="#a5a0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v14H3z"/><path d="M3 9h18"/><path d="M8 21h8"/></g>
@@ -105,28 +105,40 @@
 <text x="1094" y="232" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#c9c6f0" text-anchor="start">GitHub Actions or any CI</text>
 <text x="1094" y="251" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start">blocks drift nobody approved</text>
 <text x="1094" y="270" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start">posts the diff for reviewers</text>
-<rect x="1028" y="400" width="344" height="92" rx="20" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.13" stroke-width="1"/>
-<rect x="1046" y="418" width="36" height="36" rx="11" fill="#ff8f82" fill-opacity="0.16"/>
-<g transform="translate(1055.0 427.0) scale(0.75)" fill="none" stroke="#ff8f82" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></g>
+<rect x="1028" y="400" width="344" height="74" rx="20" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.13" stroke-width="1"/>
+<rect x="1046" y="418" width="36" height="36" rx="11" fill="#a5a0ff" fill-opacity="0.16"/>
+<g transform="translate(1055.0 427.0) scale(0.75)" fill="none" stroke="#a5a0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></g>
 <text x="1094" y="434" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="start">HTTPS ingress</text>
 <text x="1094" y="456" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#c9c6f0" text-anchor="start">Azure Container Apps · any proxy</text>
-<text x="1094" y="475" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start"></text>
-<rect x="1028" y="520" width="344" height="120" rx="20" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.13" stroke-width="1"/>
-<rect x="1046" y="538" width="36" height="36" rx="11" fill="#ff8f82" fill-opacity="0.16"/>
-<g transform="translate(1055.0 547.0) scale(0.75)" fill="none" stroke="#ff8f82" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v6H3z"/><path d="M3 14h18v6H3z"/><path d="M7 7h.01"/><path d="M7 17h.01"/></g>
-<text x="1094" y="554" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="start">agentdrift-fleet hub</text>
-<text x="1094" y="576" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#c9c6f0" text-anchor="start">ingest · audit UI · People &amp; access</text>
-<text x="1094" y="595" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start">organisations: owner / admin / user</text>
-<text x="1094" y="614" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start"></text>
-<rect x="1028" y="668" width="344" height="76" rx="20" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.13" stroke-width="1"/>
-<rect x="1046" y="686" width="36" height="36" rx="11" fill="#ff8f82" fill-opacity="0.16"/>
-<g transform="translate(1055.0 695.0) scale(0.75)" fill="none" stroke="#ff8f82" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></g>
-<text x="1094" y="702" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="start">PostgreSQL</text>
-<text x="1094" y="724" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#c9c6f0" text-anchor="start">append-only · hash-chained trail</text>
+<rect x="1028" y="498" width="344" height="110" rx="20" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.13" stroke-width="1"/>
+<rect x="1046" y="516" width="36" height="36" rx="11" fill="#a5a0ff" fill-opacity="0.16"/>
+<g transform="translate(1055.0 525.0) scale(0.75)" fill="none" stroke="#a5a0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v6H3z"/><path d="M3 14h18v6H3z"/><path d="M7 7h.01"/><path d="M7 17h.01"/></g>
+<text x="1094" y="532" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="start">Audit views</text>
+<text x="1094" y="554" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#c9c6f0" text-anchor="start">timeline · decisions · denials</text>
+<text x="1094" y="573" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start">integrity · admin log</text>
+<text x="1094" y="592" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start">organisations: owner / admin / user</text>
+<rect x="1028" y="626" width="344" height="128" rx="20" fill="url(#card)" stroke="#52e0b1" stroke-opacity="0.9" stroke-width="1.6" filter="url(#glow)"/>
+<rect x="1046" y="644" width="36" height="36" rx="11" fill="#52e0b1" fill-opacity="0.16"/>
+<g transform="translate(1055.0 653.0) scale(0.75)" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></g>
+<text x="1094" y="660" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffffff" text-anchor="start">Audit trail</text>
+<text x="1094" y="682" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#c9c6f0" text-anchor="start">PostgreSQL · append-only</text>
+<text x="1094" y="701" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#8f8bc4" text-anchor="start">SHA-256 hash chain over every event</text>
+<rect x="1094" y="718" width="82" height="24" rx="12" fill="#52e0b1" fill-opacity=".14" stroke="#52e0b1" stroke-opacity=".45"/>
+<rect x="1095" y="718" width="23" height="23" rx="11" fill="#52e0b1" fill-opacity="0.16"/>
+<g transform="translate(1100.75 723.75) scale(0.4791666666666667)" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></g>
+<text x="1146.0" y="734" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">verified</text>
+<rect x="1184" y="718" width="124" height="24" rx="12" fill="#52e0b1" fill-opacity=".14" stroke="#52e0b1" stroke-opacity=".45"/>
+<rect x="1185" y="718" width="23" height="23" rx="11" fill="#52e0b1" fill-opacity="0.16"/>
+<g transform="translate(1190.75 723.75) scale(0.4791666666666667)" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></g>
+<text x="1257.0" y="734" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">tamper-evident</text>
 <rect x="1236" y="418" width="124" height="26" rx="13" fill="#52e0b1" fill-opacity=".14" stroke="#52e0b1" stroke-opacity=".45"/>
 <rect x="1237" y="419" width="24" height="24" rx="11" fill="#52e0b1" fill-opacity="0.16"/>
 <g transform="translate(1243.0 425.0) scale(0.5)" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></g>
-<text x="1306" y="435.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">agent download</text>
+<text x="1310.0" y="435.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">agent download</text>
+<rect x="1244" y="516" width="116" height="26" rx="13" fill="#52e0b1" fill-opacity=".14" stroke="#52e0b1" stroke-opacity=".45"/>
+<rect x="1245" y="517" width="24" height="24" rx="11" fill="#52e0b1" fill-opacity="0.16"/>
+<g transform="translate(1251.0 523.0) scale(0.5)" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></g>
+<text x="1314.0" y="533.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">auditors: read</text>
 <path d="M340 279 H400" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-mint)" opacity=".95"/>
 <path d="M340 442 H364 Q374 442 374 432 V322 Q374 312 384 312 H400" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-mint)" opacity=".95"/>
 <path d="M640 252 H700" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-mint)" opacity=".95"/>
@@ -157,18 +169,18 @@
 <path d="M930 430 H1028" fill="none" stroke="#a5a0ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-lav)" opacity=".95"/>
 <rect x="941.0" y="400" width="76.0" height="21" rx="10.5" fill="#100d33" stroke="#ffffff" stroke-opacity=".1"/>
 <text x="979.0" y="414.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#c9c6f0" text-anchor="middle">fleet view</text>
-<path d="M1200 492 V520" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-mint)" opacity=".95"/>
-<path d="M1200 640 V668" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-mint)" opacity=".95"/>
+<path d="M1200 474 V498" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-mint)" opacity=".95"/>
+<path d="M1200 608 V626" fill="none" stroke="#52e0b1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-mint)" opacity=".95"/>
 <path d="M48 812 H84" stroke="#52e0b1" stroke-width="2.4" marker-end="url(#arrow-mint)"/>
 <text x="94" y="816.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#c9c6f0" text-anchor="start">data</text>
 <path d="M150 812 H186" stroke="#a5a0ff" stroke-width="2.4" marker-end="url(#arrow-lav)"/>
 <text x="196" y="816.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#c9c6f0" text-anchor="start">a person's action</text>
 <path d="M320 812 H356" stroke="#a5a0ff" stroke-width="2" stroke-dasharray="5 7"/>
 <text x="366" y="816.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#c9c6f0" text-anchor="start">optional</text>
-<circle cx="560" cy="812" r="4" fill="#52e0b1"/>
-<text x="572" y="816.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">Nothing is ever approved automatically</text>
-<circle cx="850" cy="812" r="4" fill="#52e0b1"/>
-<text x="862" y="816.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">The hub only records</text>
+<circle cx="520" cy="812" r="4" fill="#52e0b1"/>
+<text x="532" y="816.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">Append-only, hash-chained audit trail</text>
+<circle cx="836" cy="812" r="4" fill="#52e0b1"/>
+<text x="848" y="816.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">Nothing is ever approved automatically</text>
 <circle cx="1140" cy="812" r="4" fill="#52e0b1"/>
 <text x="1152" y="816.5" font-family="Segoe UI, Inter, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">Self-hosted · AGPL-3.0</text>
 </svg>

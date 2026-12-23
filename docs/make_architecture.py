@@ -29,6 +29,8 @@ ICONS = {
     "ci": ["M12 2v4", "M12 18v4", "m4.9 4.9 2.8 2.8", "m16.3 16.3 2.8 2.8", "M2 12h4", "M18 12h4", "M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"],
     "user": ["M20 21a8 8 0 0 0-16 0", "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"],
     "download": ["M12 3v12", "m7 10 5 5 5-5", "M5 21h14"],
+    "eye": ["M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z", "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"],
+    "chain": ["M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7", "M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"],
 }
 out = []
 add = out.append
@@ -102,12 +104,12 @@ add('<g stroke="#ffffff" stroke-opacity=".035">' + "".join(f'<path d="M{x} 0V{H}
 # heading
 t(48, 66, "agentdrift", 30, "url(#shine)", 800, spacing="-0.6")
 t(212, 66, "architecture", 30, INK, 300, spacing="-0.6", opacity=".75")
-t(48, 94, "Detect what changed in your agents. A person decides. Everything stays on the record.", 14.5, SUB, 500)
+t(48, 94, "Every change to your AI agents, every decision about it, on a record you can prove.", 14.5, SUB, 500)
 
 # panels
 panel(40, 124, 920, 640, "Each developer machine", "LOCAL · 127.0.0.1", MINT)
 panel(1000, 124, 400, 200, "Continuous integration", "IN THE REPO", LAV)
-panel(1000, 348, 400, 416, "Fleet hub", "OPTIONAL · SELF-HOSTED", "#ff6b5b")
+panel(1000, 348, 400, 416, "Audit hub", "OPTIONAL · SELF-HOSTED", MINT)
 
 # machine: sources
 add('<rect x="72" y="176" width="268" height="200" rx="20" fill="url(#card)" stroke="#ffffff" stroke-opacity=".13"/>')
@@ -125,7 +127,7 @@ card(400, 214, 240, 130, "Scan & diff", ["collectors → findings", "graded by r
 for x, (sev, colour) in zip([422, 494, 542, 606], SEV.items()):
     add(f'<circle cx="{x}" cy="326" r="5" fill="{colour}"/>')
     t(x + 9, 330, sev, 10.5, FAINT, 600)
-card(700, 176, 230, 132, ".agentdrift/", ["approved baseline", "decision history", "SSH-signed, in git"], "git", MINT, mono_first=False)
+card(700, 176, 230, 132, ".agentdrift/", ["approved baseline", "signed decisions", "full history, in git"], "git", MINT, mono_first=False)
 
 # machine: people-facing
 card(700, 402, 230, 134, "agentdrift app", ["one app, email sign-in", "landing · review · history", "fleet for owners & admins"], "app", LAV)
@@ -140,12 +142,22 @@ card(72, 604, 268, 104, "Fleet worker", ["scheduled reports", "outbox when offli
 card(1028, 176, 344, 120, "agentdrift check", ["GitHub Actions or any CI", "blocks drift nobody approved", "posts the diff for reviewers"], "ci", LAV)
 
 # hub
-card(1028, 400, 344, 92, "HTTPS ingress", ["Azure Container Apps · any proxy", ""], "globe", "#ff8f82")
-card(1028, 520, 344, 120, "agentdrift-fleet hub", ["ingest · audit UI · People & access", "organisations: owner / admin / user", ""], "server", "#ff8f82")
-card(1028, 668, 344, 76, "PostgreSQL", ["append-only · hash-chained trail"], "db", "#ff8f82")
-add(f'<rect x="1236" y="418" width="124" height="26" rx="13" fill="#52e0b1" fill-opacity=".14" stroke="#52e0b1" stroke-opacity=".45"/>')
-icon("download", 1237, 419, MINT, 24)
-t(1306, 435.5, "agent download", 11.5, INK, 700, "middle")
+card(1028, 400, 344, 74, "HTTPS ingress", ["Azure Container Apps · any proxy"], "globe", LAV)
+card(1028, 498, 344, 110, "Audit views", ["timeline · decisions · denials", "integrity · admin log", "organisations: owner / admin / user"], "server", LAV)
+card(1028, 626, 344, 128, "Audit trail", ["PostgreSQL · append-only", "SHA-256 hash chain over every event"], "chain", MINT, accent=True)
+x = 1094
+for label_, ic in [("verified", "shield"), ("tamper-evident", "eye")]:
+    w = 26 + len(label_) * 7
+    add(f'<rect x="{x}" y="718" width="{w}" height="24" rx="12" fill="#52e0b1" fill-opacity=".14" stroke="#52e0b1" stroke-opacity=".45"/>')
+    icon(ic, x + 1, 718, MINT, 23)
+    t(x + 22 + (w - 22) / 2, 734, label_, 11.5, INK, 700, "middle")
+    x += w + 8
+def pill(x, y, w, text, ic):
+    add(f'<rect x="{x}" y="{y}" width="{w}" height="26" rx="13" fill="#52e0b1" fill-opacity=".14" stroke="#52e0b1" stroke-opacity=".45"/>')
+    icon(ic, x + 1, y + 1, MINT, 24)
+    t(x + 24 + (w - 24) / 2, y + 17.5, text, 11.5, INK, 700, "middle")
+pill(1236, 418, 124, "agent download", "download")
+pill(1244, 516, 116, "auditors: read", "eye")
 
 # flows
 path("M340 279 H400", MINT)                                   # config -> scan
@@ -175,8 +187,8 @@ label(560, 752, "reports · one token per machine")
 path("M930 430 H1028", LAV)
 label(979, 414, "fleet view")
 # hub internal
-path("M1200 492 V520", MINT)
-path("M1200 640 V668", MINT)
+path("M1200 474 V498", MINT)
+path("M1200 608 V626", MINT)
 
 # legend + promise
 y = 812
@@ -186,8 +198,7 @@ add(f'<path d="M150 {y} H186" stroke="{LAV}" stroke-width="2.4" marker-end="url(
 t(196, y + 4.5, "a person's action", 12.5, SUB, 600)
 add(f'<path d="M320 {y} H356" stroke="{LAV}" stroke-width="2" stroke-dasharray="5 7"/>')
 t(366, y + 4.5, "optional", 12.5, SUB, 600)
-for i, s in enumerate(["Nothing is ever approved automatically", "The hub only records", "Self-hosted · AGPL-3.0"]):
-    x = 560 + i * 290
+for x, s in zip([520, 836, 1140], ["Append-only, hash-chained audit trail", "Nothing is ever approved automatically", "Self-hosted · AGPL-3.0"]):
     add(f'<circle cx="{x}" cy="{y}" r="4" fill="{MINT}"/>')
     t(x + 12, y + 4.5, s, 12.5, INK, 600)
 add("</svg>")

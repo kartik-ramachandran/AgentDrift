@@ -116,3 +116,51 @@ def test_the_first_person_to_sign_in_ties_the_machine_to_their_organisation(stor
     finally:
         for server in (local, hubd):
             server.shutdown(); server.server_close()
+
+
+def desktop_app(tmp_path, settings):
+    """The app as the desktop agent runs it."""
+    from agentdrift.server import create_server
+    from agentdrift.service import Workspace
+
+    project = tmp_path / "machine"
+    project.mkdir()
+    local, _, token = create_server(Workspace.open(project, None, False, False), port=0, settings_path=settings, desktop=True)
+    threading.Thread(target=local.serve_forever, daemon=True).start()
+    host = f"127.0.0.1:{local.server_address[1]}"
+
+    def call(method, path, body=None):
+        conn = http.client.HTTPConnection(host, timeout=30)
+        headers = {"Host": host, "X-Agentdrift-Token": token}
+        if body is not None:
+            headers.update({"Content-Type": "application/json", "Origin": f"http://{host}"})
+        conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+        r = conn.getresponse()
+        return r.status, json.loads(r.read() or b"{}")
+
+    return local, call
+
+
+def test_the_desktop_agents_app_only_signs_in_or_joins(store, tmp_path):
+    create_org(store, "Acme", {"email": "olive@acme.example", "name": "Olive"})
+    with store.tx() as cx:
+        acme = cx.one("SELECT id, name FROM orgs")
+    una = create_account(store, "una@acme.example", "Una", "user", org_id=acme["id"])
+    hub, hubd, hub_url = start_hub(store)                      # sign-up is open on this hub
+    settings = tmp_path / "desktop-settings.json"
+    local, call = desktop_app(tmp_path, settings)
+    try:
+        s = call("GET", "/api/session")[1]
+        assert s["desktop"] is True and s["standalone"] is True and s["signup"] is False
+        body = {"org": "Mine", "name": "Me", "email": "me@mine.example", "password": GOOD, "confirm": GOOD, "hub_url": hub_url}
+        assert call("POST", "/api/signin", {"kind": "signup", **body})[0] == 403          # no "Create an organisation" here
+        # a member of the user group joins this (not yet connected) computer to their organisation
+        status, r = call("POST", "/api/signin", {"kind": "setup", "hub_url": hub_url, "username": "una@acme.example", "password": una})
+        assert status == 200 and r["change_password"]
+        assert call("POST", "/api/signin", {"kind": "new_password", "new": GOOD, "confirm": GOOD})[1]["view"] == "local"
+        assert load_settings(settings) == {"hub_url": hub_url, "org_id": acme["id"], "org_name": "Acme"}
+        s = call("GET", "/api/session")[1]
+        assert s["signup"] is False and s["standalone"] is False                          # connected: sign in, nothing else
+    finally:
+        for server in (local, hubd):
+            server.shutdown(); server.server_close()

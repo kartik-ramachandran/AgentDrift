@@ -1521,7 +1521,7 @@ function showLanding() {
     : c.standalone ? { label: "Get started", mode: "signin" }
     : c.signup ? { label: "Create an organisation", mode: "create" } : { label: "Sign in", mode: "signin" };
   const secondary = c.signedIn ? null
-    : c.standalone ? { label: "Create an organisation", mode: "create" }
+    : c.standalone && c.signup ? { label: "Create an organisation", mode: "create" }
     : c.signup ? { label: "Sign in", mode: "signin" } : null;
   const buttons = (big) => [
     h("button", { class: "btn primary", type: "button", onclick: enter(primary.mode) }, primary.label, arrow()),
@@ -3157,9 +3157,13 @@ async function showSignIn(message = "") {
   }
   // Not connected to a hub yet: use it on this machine alone, join an organisation, or create one.
   const me = s.local || {}, name = me.name || me.account || "this machine's user";
+  // The desktop agent's app: join your organisation (or keep it to this machine); creating one happens on the hub.
+  if (s.desktop && !["join", "use"].includes(SIGNIN.standalone)) SIGNIN.standalone = "join";
   const mode = SIGNIN.standalone;
-  const modes = seg([{ value: "use", label: "This machine", icon: "machines" }, { value: "join", label: "Join", icon: "globe" }, { value: "create", label: "Create an organisation", icon: "sparkles" }], mode,
-    (v) => { SIGNIN.standalone = v; SIGNIN.note = ""; rerender(); }, { size: "lg", label: "Get started" });
+  const choices = [{ value: "join", label: "Join", icon: "globe" }, { value: "use", label: "This machine", icon: "machines" },
+    ...(s.desktop ? [] : [{ value: "create", label: "Create an organisation", icon: "sparkles" }])];
+  if (!s.desktop) choices.unshift(choices.splice(1, 1)[0]);   // the full app keeps its order: This machine, Join, Create
+  const modes = seg(choices, mode, (v) => { SIGNIN.standalone = v; SIGNIN.note = ""; rerender(); }, { size: "lg", label: "Get started" });
   let body, focus;
   if (mode === "use") {
     const solo = h("button", { class: "btn primary", type: "button" }, "Continue", icon("arrow", "i sm arrow"));
@@ -3175,12 +3179,12 @@ async function showSignIn(message = "") {
       err.textContent = ""; busy(connect, true);
       const r = await signIn({ kind: "setup", hub_url: hubUrl.value, username: user.value, password: pw.input.value });
       if (r.ok) return;
-      if (r.data && r.data.no_org) { SIGNIN.standalone = "create"; SIGNIN.hub = hubUrl.value; SIGNIN.note = r.error; return rerender(); }
+      if (r.data && r.data.no_org && !s.desktop) { SIGNIN.standalone = "create"; SIGNIN.hub = hubUrl.value; SIGNIN.note = r.error; return rerender(); }
       err.textContent = r.error; busy(connect, false);
     };
     connect.addEventListener("click", doConnect);
     pw.input.addEventListener("keydown", (e) => { if (e.key === "Enter") doConnect(); });
-    body = [h("div", { class: "muted", style: { fontSize: "12.5px" }, text: "For owners and admins: connect this machine to your organisation. Afterwards everyone here signs in with their email and password." }),
+    body = [h("div", { class: "muted", style: { fontSize: "12.5px" }, text: "Connect this computer to your organisation: your hub's address, then your work email and password. Afterwards everyone here signs in with their own." }),
       h("label", { class: "lbl", text: "Hub address" }), hubUrl, h("label", { class: "lbl", text: "Your email" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
       h("div", { style: { height: "12px" } }), err, connect];
     focus = () => (hubUrl.value ? user : hubUrl).focus();
@@ -3189,7 +3193,7 @@ async function showSignIn(message = "") {
     body = [h("div", { class: "muted", style: { fontSize: "12.5px" }, text: "Start a new organisation on your hub. You become its owner, this machine joins it, and you add admins and users next." }), ...form.nodes];
     focus = form.focus;
   }
-  signinShell(h("h2", { text: "Get started" }), h("div", { class: "auth-tabs" }, modes), ...body);
+  signinShell(h("h2", { text: s.desktop && mode === "join" ? "Join your organisation" : "Get started" }), h("div", { class: "auth-tabs" }, modes), ...body);
   requestAnimationFrame(() => placeThumbs($("login")));
   focus();
 }
@@ -3202,12 +3206,13 @@ async function startLocal() {
   SESSION = ok ? data : null;
   if (!ok || !data.signed_in) {
     const s = data || {};
-    Landing.ctx = { signedIn: false, org: s.org, standalone: !!s.standalone, signup: !!(s.standalone || s.signup),
+    Landing.ctx = { signedIn: false, org: s.org, standalone: !!s.standalone, signup: !s.desktop && !!(s.standalone || s.signup),
       enter: (mode) => {
-        if (s.standalone) { SIGNIN.standalone = mode === "create" ? "create" : "use"; SIGNIN.note = ""; } else SIGNIN.mode = mode === "create" ? "create" : "signin";
+        if (s.standalone) { SIGNIN.standalone = mode === "create" ? "create" : s.desktop ? "join" : "use"; SIGNIN.note = ""; } else SIGNIN.mode = mode === "create" ? "create" : "signin";
         history.replaceState(null, "", "#/"); leaveLanding(); showSignIn();
       } };
-    if (ok && landingFirst() && !s.pending) return showLanding();
+    if (s.desktop) SIGNIN.standalone = "join";   // opened from the desktop agent: join your organisation first
+    if (ok && landingFirst() && !s.pending && !s.desktop) return showLanding();
     return showSignIn();
   }
   if (data.view === "hub") { MODE = "hub"; HUB_URL = data.hub_url; HubApp.boot(); return; }

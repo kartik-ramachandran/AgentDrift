@@ -1,8 +1,21 @@
-# agentdrift — agent change detector
+# agentdrift — the audit trail for your AI agents
 
-Flags when an agent's **tools, prompts or permissions** drift from what was approved. It covers Claude Code, Claude Managed Agents, MCP servers, GitHub Copilot (repo, VS Code and CLI), Microsoft 365 Copilot agents and Ollama.
+**Know what your AI agents were allowed to do, who approved it, and when it changed, with a record you can prove hasn't been touched.**
 
-You approve a known-good state once. `agentdrift` stores it as a reviewable baseline in the repo. From then on, every change that widens what an agent can do (a new tool, a looser allow rule, a removed deny rule, `bypassPermissions`, a new hook or MCP server, a changed MCP tool description) is reported and graded by risk. CI can then block it until someone approves it on purpose.
+agentdrift audits the **tools, prompts and permissions** of Claude Code, Claude Managed Agents, MCP servers, GitHub Copilot (repo, VS Code and CLI), Microsoft 365 Copilot agents and Ollama, on one machine or across your whole organisation.
+
+### What you can audit
+
+- **Every change, graded by risk.** A new tool, a looser allow rule, a removed deny rule, `bypassPermissions`, a new hook or MCP server, a poisoned MCP tool description: each is recorded with what it was before and after, where and when.
+- **Every decision, signed.** Who approved or rejected each change, why, and when. The identity comes from the machine (git config and the OS account), never typed in, and each decision is signed with the person's SSH key.
+- **What agents were refused.** Opt in, and the tool calls Claude Code and Copilot denied at runtime are kept too, with secrets redacted.
+- **The whole fleet, in one place.** Every machine reports to your own PostgreSQL hub: a timeline of changes, decisions and denials across the organisation.
+- **A trail that shows tampering.** Append-only storage and a SHA-256 hash chain. One click, or `agentdrift-fleet hub verify`, proves no event was edited, removed or cut off.
+- **Who did what to access.** Every account, password reset, token and owner change is kept in an append-only admin log.
+
+Nothing is ever approved automatically. Every approval is a person's deliberate click, and the hub only records.
+
+You approve a known-good state once. agentdrift keeps it as a reviewable baseline in the repo, and from then on every change that widens what an agent can do is reported, graded and kept on the record. CI can block it until someone approves it on purpose.
 
 ```
 $ agentdrift check
@@ -28,7 +41,7 @@ Drift needs review: 5 change(s) at or above 'high'.
 
 ## Architecture
 
-<p align="center"><img src="docs/architecture.svg" alt="agentdrift architecture: on each machine, collectors scan agent config and logs, compare it with the approved baseline in .agentdrift/, and the app and desktop agent bring changes to a person, who approves or rejects them; CI checks the same baseline; an optional self-hosted fleet hub records reports in PostgreSQL" width="100%"></p>
+<p align="center"><img src="docs/architecture.svg" alt="agentdrift architecture: on each machine, collectors scan agent config and logs and compare it with the approved baseline in .agentdrift/, where every decision is signed; the app and desktop agent bring changes to a person, who approves or rejects them; CI checks the same baseline; an optional self-hosted audit hub keeps an append-only, hash-chained audit trail in PostgreSQL, with audit views for owners, admins and read-only auditors" width="100%"></p>
 
 - **On each machine**, collectors read every agent's configuration (and, if you opt in, the denials in its logs) and compare it with the approved baseline in `.agentdrift/`. Every difference is graded by risk.
 - **A person decides** in the app or the CLI. Each approval or rejection is a deliberate action, signed with that person's SSH key and kept in the history. Nothing is ever approved automatically.
@@ -36,15 +49,48 @@ Drift needs review: 5 change(s) at or above 'high'.
 - **The fleet hub** is optional. Workers report what changed, where and when, to your own PostgreSQL. The hub only records. It can't approve anything or change what agents may do, and its trail is hash-chained, so tampering shows.
 - **One app:** everyone signs in to `agentdrift serve` with their work email. Users get their machine's review. Owners and admins also get the organisation's fleet, people and settings, relayed from the hub.
 
+## Auditing
+
+Auditing is what agentdrift is for. It answers four questions, for one repository or the whole organisation:
+
+| Question | Where the answer comes from |
+|---|---|
+| **What changed in our agents, where and when?** | Change events: every surface each machine reports, graded with the same rules as `agentdrift check`, with the window in which it happened and the full content before and after. |
+| **Who approved it, and why?** | Decisions: each repository's `.agentdrift/approvals.jsonl`, with the note, the person (from the machine, never typed) and an SSH signature checked against `allowed_signers`. |
+| **What did agents try that was refused?** | Agent denials (opt-in): tool, redacted preview, reason, time and project from Claude Code and Copilot session logs. Never conversation text. |
+| **Can we trust this record?** | Integrity: append-only tables, guarded by database triggers, plus a hash chain over every change event. The Integrity page or `hub verify` names the first broken link. |
+
+**Built so the record holds up:**
+
+- **Append-only.** Change events, decisions, denials and reports reject `UPDATE`, `DELETE` and, on PostgreSQL, `TRUNCATE`.
+- **Hash-chained.** Each change event stores the SHA-256 of its content and of the previous event's hash, so an edited, removed or truncated event breaks the chain. Anchor the head hash somewhere the database owner can't change, such as a ticket, a signed tag or a write-once log, and compare it later.
+- **Content-addressed versions.** Every configuration state is stored once under its fingerprint, and the hub checks the content matches. Secrets in `env` and `headers` are hashed before they ever leave the machine.
+- **The hub only records.** It can't approve anything or change what an agent may do, so the audit system can't be used to widen access.
+- **Organisations kept apart.** Each organisation sees only its own machines, people and events, enforced in the database queries, not just the UI.
+
+**Who sees what:** owners and admins see the whole organisation's fleet. Read-only auditors (single sign-on with `--auditors`, or an auditor token) see everything and change nothing. Users see their own machines.
+
+**The audit views** (in the app for owners, admins and auditors, and on the hub's own page):
+
+- **Overview:** changes in the last 30 days on a radar, worst first.
+- **Timeline:** every change event, filterable by machine, surface, severity and time.
+- **Machines:** each machine's current agent configuration and how it differs from its approved baseline.
+- **Denials:** what agents were refused, across the fleet.
+- **Decisions:** every approval and rejection, and whether it was signed.
+- **Integrity:** the hash chain, verified on demand.
+- **Admin log:** every change to accounts, tokens and owners.
+
+On a single machine, without a hub, the same record lives in the repository: `agentdrift history` and the app's **History** page show every approval and rejection, and git keeps the baseline's history. See [fleet/README.md](fleet/README.md) for the hub.
+
 ## Ways to use it
 
 | You are… | Use | What you get |
 |---|---|---|
+| **Security, compliance or audit** | the [fleet hub](fleet/README.md) with read-only auditor access, `agentdrift-fleet hub verify` | The [audit trail](#auditing) across every machine: what changed, who approved it, what agents were refused, and proof the record hasn't been edited. |
 | **Someone who won't remember to look** | the [desktop agent](#desktop-agent), downloaded from the organisation's hub | An icon by the clock that counts what's waiting, and a notification when a risky change appears. One click opens the review. |
 | **A developer on your own** | `agentdrift scan`, `approve`, `serve` | A record of what your agents may do, and a dashboard that shows each change before you accept it. No hub, no sign-up: choose **This machine** on first run. |
 | **A team sharing a repo** | commit `.agentdrift/`, add [examples/github-workflow.yml](examples/github-workflow.yml), `agentdrift signers add` | Pull requests that widen an agent's permissions fail until someone on the allowed-signers list approves them. Reviewers see the exact diff in the job summary. |
 | **An organisation** | the [fleet hub](fleet/README.md) + a worker on each machine | One place to audit every machine: a timeline of agent changes, decisions, denials and a verifiable integrity check. Owners add admins and users by email. |
-| **Security or audit** | the hub's auditor role, `agentdrift-fleet hub verify` | Read-only access to the whole fleet, and proof that the trail hasn't been edited. |
 
 **Getting an organisation going:**
 
@@ -158,6 +204,7 @@ For people who won't open a dashboard on their own: a small agent that sits by t
 - **It never decides.** It only counts and links. Every approval or rejection is still a deliberate click in the app.
 - **It hosts the app**, the same one as `agentdrift serve`, on 127.0.0.1:8765, so its links always work. If a dashboard is already running there, it uses that one. It scans every 5 minutes (`--interval`), and straight away after anyone approves or rejects.
 - **One per person:** running it again just opens the app.
+- **Sign in or join, nothing else.** The app the agent opens goes straight to signing in. On a machine not connected yet, it offers **Join**: the hub's address, then your email and password. Anyone with an account can join; changing a connected machine's hub stays with owners and admins. Creating an organisation isn't offered there: owners do that on the hub's own page.
 
 **Getting it.** On an organisation's hub, the landing page offers **Download for Windows**: `agentdrift-setup.ps1`, with the hub's address built in. Run it with `powershell -ExecutionPolicy Bypass -File .\agentdrift-setup.ps1`. It needs Python 3.10 or later and no admin rights. It:
 
@@ -170,7 +217,7 @@ By hand: `pip install "agentdrift[desktop]"`, then `agentdrift desktop --install
 
 ## Fleet audit (organisation-wide)
 
-[fleet/](fleet/) holds **agentdrift fleet**, a separate package. There is still only one app: sign in to `agentdrift serve` as yourself for this machine, or as an admin or auditor for the fleet. A worker on each machine reports agent configuration, repo decisions and agent denials to a central PostgreSQL hub. The hub keeps an append-only, hash-chained audit trail, and its read-only audit UI shows what changed across the organisation, where and when, and what happened around each change. See [fleet/README.md](fleet/README.md).
+The [auditing](#auditing) above, across every machine. [fleet/](fleet/) holds **agentdrift fleet**, a separate package. There is still only one app: sign in to `agentdrift serve` as yourself for this machine, or as an admin or auditor for the fleet. A worker on each machine reports agent configuration, repo decisions and agent denials to a central PostgreSQL hub. The hub keeps an append-only, hash-chained audit trail, and its read-only audit UI shows what changed across the organisation, where and when, and what happened around each change. See [fleet/README.md](fleet/README.md).
 
 ## How approval works
 

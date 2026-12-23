@@ -348,7 +348,9 @@ def hub_call(base: str, method: str, path: str, cookie: str | None = None, body:
 
 
 def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], denials: DenialFeed, session: Session | None = None,
-                 partner: Partner | None = None, settings_path: Path | None = None):
+                 partner: Partner | None = None, settings_path: Path | None = None, desktop: bool = False):
+    """`desktop`: the app the desktop agent runs. People only sign in or join there; organisations are
+    created on the hub's own page."""
     session = session or Session(default_hub_url(ws, settings_path))
     partner = partner or Partner(engine_from_env(ws.config.partner), ws.config.partner_model)
 
@@ -513,11 +515,15 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                 if org is None:
                     return HTTPStatus.BAD_GATEWAY, {"error": f"No agentdrift hub answered at {url}."}
                 if not org.get("exists"):
+                    if desktop:
+                        return HTTPStatus.CONFLICT, {"error": "That hub has no organisation yet. Its owner creates one on the hub's page first."}
                     return HTTPStatus.CONFLICT, {"error": "That hub has no organisation yet. Create it here: you become its owner.", "no_org": True}
                 status, info, cookie = self._hub_login(url, str(body.get("username") or "").strip(), str(body.get("password") or ""))
                 if status != HTTPStatus.OK:
                     return status, info
-                if info.get("role") not in ("owner", "admin"):
+                # Anyone with an account may join a machine that isn't connected yet (the hub's installer does
+                # the same); changing a connected machine's hub stays with owners and admins (checked above).
+                if session.hub_url and info.get("role") not in ("owner", "admin"):
                     if cookie:
                         hub_call(url, "POST", "/auth/logout", cookie, b"{}")
                     return HTTPStatus.FORBIDDEN, {"error": "Only an owner or admin can connect this app to a hub."}
@@ -527,6 +533,8 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                     return HTTPStatus.OK, {"change_password": True, "who": info.get("who")}
                 self._remember(url, info)
                 return self._finish(url, info, cookie)
+            if kind == "signup" and desktop:
+                return HTTPStatus.FORBIDDEN, {"error": "Create an organisation on your hub's page. Here, sign in or join."}
             if kind == "signup":
                 # "Create an organisation" on the sign-in screen: whoever creates it is its first owner.
                 # Connected app: on this app's hub (the hub itself is not up to them). Not connected yet:
@@ -648,7 +656,8 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                     "hub": urlparse(session.hub_url).netloc if session.hub_url else None,  # shown, not editable
                     "hub_url": session.hub_url,
                     "org": load_settings(settings_path).get("org_name") if session.view is None else session.org_name,
-                    "signup": bool(session.hub_info().get("signup")) if session.view is None and session.hub_url else False,
+                    "signup": bool(session.hub_info().get("signup")) if session.view is None and session.hub_url and not desktop else False,
+                    "desktop": desktop,
                     "standalone": not session.hub_url, "pending": bool(session.pending),
                     "local": {"name": who.get("name"), "email": who.get("email"), "account": who.get("account")},
                 })
@@ -725,14 +734,14 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
 
 
 def create_server(ws: Workspace, port: int = 8765, agent_logs: bool = False, hub_url: str | None = None,
-                  settings_path: Path | None = None) -> tuple[HTTPServer, str, str]:
+                  settings_path: Path | None = None, desktop: bool = False) -> tuple[HTTPServer, str, str]:
     """`hub_url` overrides the admin's setting (tests and embedding only; the CLI has no such flag)."""
     token = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(16)
     port_ref = [port]
     denials = DenialFeed(ws, agent_logs)
     session = Session(hub_url or default_hub_url(ws, settings_path))
-    httpd = HTTPServer(("127.0.0.1", port), make_handler(ws, token, nonce, port_ref, denials, session, settings_path=settings_path))
+    httpd = HTTPServer(("127.0.0.1", port), make_handler(ws, token, nonce, port_ref, denials, session, settings_path=settings_path, desktop=desktop))
     port_ref[0] = httpd.server_address[1]
     return httpd, f"http://127.0.0.1:{port_ref[0]}/", token
 

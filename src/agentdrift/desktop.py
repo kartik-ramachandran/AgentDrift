@@ -315,12 +315,12 @@ class DesktopAgent:
         from .server import create_server
 
         try:
-            self.httpd, url, _ = create_server(self.ws, self.port, self.agent_logs)
+            self.httpd, url, _ = create_server(self.ws, self.port, self.agent_logs, desktop=True)
         except OSError:
             existing = find_dashboard(self.port)
             if existing:
                 return existing
-            self.httpd, url, _ = create_server(self.ws, 0, self.agent_logs)   # the port is taken by something else
+            self.httpd, url, _ = create_server(self.ws, 0, self.agent_logs, desktop=True)   # the port is taken by something else
         threading.Thread(target=self.httpd.serve_forever, name="agentdrift-dashboard", daemon=True).start()
         return url
 
