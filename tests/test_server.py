@@ -90,6 +90,31 @@ def test_page_is_served_with_token_and_strict_csp(dashboard):
     assert "unsafe-inline" not in csp and "frame-ancestors 'none'" in csp
 
 
+def test_bundled_fonts_are_served_by_exact_name_only(tmp_path):
+    httpd, _, _ = create_server(Workspace.open(tmp_path, None, False, False), port=0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    port = httpd.server_address[1]
+
+    def get(path):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        conn.request("GET", path, headers={"Host": f"127.0.0.1:{port}"})
+        resp = conn.getresponse()
+        body = resp.read()
+        conn.close()
+        return resp.status, dict(resp.getheaders()), body
+
+    try:
+        status, headers, body = get("/fonts/bricolage.woff2")
+        assert status == 200 and headers["Content-Type"] == "font/woff2" and body[:4] == b"wOF2"
+        for bad in ("/fonts/missing.woff2", "/fonts/../server.py", "/fonts/%2e%2e/server.py", "/fonts/bricolage-LICENSE.txt"):
+            assert get(bad)[0] == 404, bad
+        status, headers, _ = get("/")
+        assert status == 200 and "font-src 'self'" in headers["Content-Security-Policy"]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
 def test_api_requires_token_and_local_host(dashboard):
     call, token, _ = dashboard
     assert call("GET", "/api/state")[0] == 403

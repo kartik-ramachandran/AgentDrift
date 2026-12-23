@@ -231,6 +231,20 @@ def handle_reject(ws: Workspace, body: dict[str, Any]) -> dict[str, Any]:
     return {"rejected": [c["surface"] for c in changes], "by": signing.display_name(ws.who()), "signed": ws.signing_key() is not None}
 
 
+FONTS = {"bricolage.woff2", "figtree.woff2", "figtree-ext.woff2"}  # SIL OFL 1.1, licenses alongside
+
+
+def font_bytes(path: str) -> bytes | None:
+    """The app's bundled fonts, by exact name only."""
+    name = path.removeprefix("/fonts/")
+    if name not in FONTS:
+        return None
+    try:
+        return resources.files("agentdrift").joinpath(f"web/fonts/{name}").read_bytes()
+    except (FileNotFoundError, OSError):
+        return None
+
+
 # --- one app, one sign-in -----------------------------------------------------------------------------
 # The person at this machine signs in as themselves and gets this machine's view (review and decide).
 # An admin or auditor signs in with their fleet-hub token and gets the fleet view: this server signs in
@@ -295,7 +309,7 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
 
     csp = (
         f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'; "
-        "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        "img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
 
     class Handler(BaseHTTPRequestHandler):
@@ -404,6 +418,9 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                 return self._reject(HTTPStatus.FORBIDDEN, "unexpected Host header")
             if self.path in {"/", "/index.html"}:
                 return self._send(HTTPStatus.OK, page().encode("utf-8"), "text/html; charset=utf-8")
+            if self.path.startswith("/fonts/"):
+                font = font_bytes(self.path)
+                return self._send(HTTPStatus.OK, font, "font/woff2") if font else self._reject(HTTPStatus.NOT_FOUND, "not found")
             if not self.path.startswith(("/api/", "/hubapi/")):
                 return self._reject(HTTPStatus.NOT_FOUND, "not found")
             if not self._token_ok():

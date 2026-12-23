@@ -22,7 +22,7 @@ agentdrift = "agentdrift.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-agentdrift = ["web/*.html", "web/*.png"]
+agentdrift = ["web/*.html", "web/*.png", "web/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

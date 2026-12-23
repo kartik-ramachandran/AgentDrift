@@ -399,7 +399,7 @@ def make_handler(hub: Hub):
                 .replace("__TOKEN__", "").replace("__MODE__", "hub").encode("utf-8"))
 
     csp = (f"default-src 'none'; script-src 'nonce-{hub.nonce}'; style-src 'nonce-{hub.nonce}'; connect-src 'self'; img-src data:; "
-           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+           "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     cookie_flags = "HttpOnly; SameSite=Strict; Path=/" + ("; Secure" if hub.secure_cookies else "")
 
     class Handler(BaseHTTPRequestHandler):
@@ -466,6 +466,11 @@ def make_handler(hub: Hub):
                 return self._send(200, page(), "text/html; charset=utf-8")
             if url.path == "/healthz":
                 return self._json(200, {"ok": True})
+            if url.path.startswith("/fonts/"):
+                from agentdrift.server import font_bytes
+
+                font = font_bytes(url.path)
+                return self._send(200, font, "font/woff2") if font else self._err(404, "not found")
             if not url.path.startswith("/api/v1/"):
                 return self._err(404, "not found")
             viewer = self._viewer()
