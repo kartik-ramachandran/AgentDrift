@@ -206,3 +206,26 @@ def test_ended_hub_session_goes_back_to_sign_in(apps):
     status, body = call("GET", "/hubapi/v1/verify")
     assert status == 401 and body["signin"] is True
     assert call("GET", "/api/session")[1]["signed_in"] is False
+
+
+def test_the_app_creates_the_organisation_on_a_new_hub(store, tmp_path):
+    hub, hubd, hub_url = start_hub(store)        # a brand-new hub: no organisation yet
+    local, call, settings = start_app(tmp_path)
+    try:
+        status, body = call("POST", "/api/signin", {"kind": "setup", "hub_url": hub_url, "username": "a@b.co", "password": "x"})
+        assert status == 409 and body["no_org"] is True            # the screen switches to "Create an organisation"
+        org = {"kind": "create_org", "hub_url": hub_url, "org": "Acme", "name": "Olive Owner", "email": "Olive@Example.com", "password": GOOD, "confirm": GOOD}
+        assert call("POST", "/api/signin", {**org, "code": "0000-0000-0000"})[0] == 403
+        assert call("POST", "/api/signin", {**org, "code": hub.setup_code, "confirm": "nope"})[0] == 400
+        assert not settings.exists()
+        status, body = call("POST", "/api/signin", {**org, "code": hub.setup_code})
+        assert status == 200 and body == {"view": "hub", "who": "Olive Owner", "role": "owner"}
+        assert load_settings(settings)["hub_url"] == hub_url
+        people = call("GET", "/hubapi/v1/admin/people")[1]           # straight on to adding people
+        assert people["org"]["name"] == "Acme" and [a["username"] for a in people["accounts"]] == ["olive@example.com"]
+        assert call("POST", "/hubapi/v1/admin/accounts", {"email": "adam@example.com", "name": "Adam", "group": "admin"})[0] == 200
+        assert call("POST", "/api/signin", {**org, "code": "anything"})[0] == 409  # only once
+    finally:
+        for server in (local, hubd):
+            server.shutdown()
+            server.server_close()

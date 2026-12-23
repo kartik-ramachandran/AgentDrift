@@ -503,7 +503,7 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                 if org is None:
                     return HTTPStatus.BAD_GATEWAY, {"error": f"No agentdrift hub answered at {url}."}
                 if not org.get("exists"):
-                    return HTTPStatus.CONFLICT, {"error": f"That hub has no organisation yet. Open {url} in a browser and create it first."}
+                    return HTTPStatus.CONFLICT, {"error": "That hub has no organisation yet. Create it here: you become its owner.", "no_org": True}
                 status, info, cookie = self._hub_login(url, str(body.get("username") or "").strip(), str(body.get("password") or ""))
                 if status != HTTPStatus.OK:
                     return status, info
@@ -517,6 +517,25 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                     return HTTPStatus.OK, {"change_password": True, "who": info.get("who")}
                 save_settings({**load_settings(settings_path), "hub_url": url}, settings_path)
                 return self._finish(url, info, cookie)
+            if kind == "create_org":
+                # First run on a new hub: create the organisation; whoever does it is its first owner.
+                if session.hub_url and session.role not in ("owner", "admin"):
+                    return HTTPStatus.FORBIDDEN, {"error": "This app is already connected. An admin can change it in Settings."}
+                url = str(body.get("hub_url") or "").strip().rstrip("/")
+                problem = hub_url_problem(url)
+                if problem:
+                    return HTTPStatus.BAD_REQUEST, {"error": problem}
+                payload = {k: body.get(k) for k in ("code", "org", "name", "email", "password", "confirm")}
+                try:
+                    status, raw, headers = hub_call(url, "POST", "/auth/setup", body=json.dumps(payload).encode())
+                except (OSError, ValueError) as exc:
+                    return HTTPStatus.BAD_GATEWAY, {"error": f"Could not reach the hub: {exc}"}
+                if status != 200:
+                    return (HTTPStatus.CONFLICT if status == 409 else HTTPStatus.BAD_REQUEST if status == 400 else HTTPStatus.FORBIDDEN), {"error": self._hub_error(status, raw)}
+                cookie = re.search(r"adh_session=([^;]+)", headers.get("Set-Cookie", "") or "")
+                save_settings({**load_settings(settings_path), "hub_url": url}, settings_path)
+                session._org = (url, payload.get("org"))
+                return self._finish(url, json.loads(raw), cookie.group(1) if cookie else None)
             if kind == "new_password":
                 pending = session.pending
                 if not pending:

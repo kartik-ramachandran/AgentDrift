@@ -47,7 +47,7 @@ One hub is one organisation. Whoever creates it becomes its first **owner**.
 | **user** | each developer | in the app: their own machine; on the hub: only the machines they **own** | review and decide on their own machine |
 | worker (a token) | the reporter on each machine | — | send reports |
 
-- **Creating the organisation:** when the hub starts without one, it prints a one-time **setup code** on its console. Open the hub, enter the code, the organisation's name and your own account: you are its first owner. Or run `agentdrift-fleet hub org create --name Acme --owner olive@acme.com`, which prints a one-time password.
+- **Creating the organisation:** when the hub starts without one, it prints a one-time **setup code** on its console. Open the hub (or the app's first-run screen, **Create an organisation**), enter the code, the organisation's name and your own account: you are its first owner, and you land on People & access to add admins and users. Or run `agentdrift-fleet hub org create --name Acme --owner olive@acme.com`, which prints a one-time password.
 - **Adding people:** owners and admins add people on People & access (or `hub account create --email jane@acme.com --group user --name "Jane Doe"`). Each new account, and each password reset, gets a **one-time password** shown once; the person chooses their own at the first sign-in.
 - **Usernames are work emails.** Each person signs in with their email address; it is also what links a user to the machines they own.
 - **Passwords:** at least 12 characters, not containing the email name, stored as salted scrypt hashes. Five wrong attempts lock the account for 15 minutes. Resetting or disabling an account ends its sessions. There is always at least one owner, and nobody can disable themselves.

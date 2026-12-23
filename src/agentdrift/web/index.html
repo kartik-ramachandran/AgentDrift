@@ -99,7 +99,7 @@ body.signin .stage { position: fixed; height: 100vh; border-radius: 0; }
    ============================================================================================= */
 .app { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
 .topbar { --tb-ink: #fff; --tb-muted: rgba(255,255,255,.72); --tb-glass: rgba(255,255,255,.07); --tb-line: rgba(255,255,255,.14); --tb-hover: rgba(255,255,255,.1);
-  position: sticky; top: 12px; z-index: 20; display: flex; align-items: center; gap: 14px; width: min(1440px, calc(100% - 32px)); margin: 12px auto 0; padding: 9px 10px 9px 16px;
+  position: sticky; top: 12px; z-index: 20; display: flex; align-items: center; gap: 14px; width: min(1680px, calc(100% - 32px)); margin: 12px auto 0; padding: 9px 10px 9px 16px;
   border-radius: 22px; border: 1px solid transparent; color: var(--tb-ink); view-transition-name: topbar;
   transition: background .35s var(--ease), border-color .35s var(--ease), box-shadow .35s var(--ease), color .35s var(--ease); }
 .topbar.solid { --tb-ink: var(--text); --tb-muted: var(--muted); --tb-glass: var(--panel-2); --tb-line: var(--line); --tb-hover: var(--panel-3);
@@ -107,7 +107,14 @@ body.signin .stage { position: fixed; height: 100vh; border-radius: 0; }
 .brand { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; flex: none; }
 .logo { width: 34px; height: 34px; flex: none; display: block; object-fit: contain; filter: drop-shadow(0 4px 12px rgba(82,224,177,.25)); }
 .brand b { font-family: var(--display); font-size: 19px; font-weight: 760; font-stretch: 88%; letter-spacing: -.3px; }
-nav.menu { position: relative; display: flex; align-items: center; gap: 2px; padding: 4px; margin: 0 auto; border-radius: 999px; background: var(--tb-glass); box-shadow: inset 0 0 0 1px var(--tb-line); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+nav.menu { position: relative; display: flex; align-items: center; gap: 2px; padding: 4px; margin: 0 auto; border-radius: 999px; background: var(--tb-glass); box-shadow: inset 0 0 0 1px var(--tb-line); min-width: 0; flex: 0 1 auto; overflow: visible; scrollbar-width: none; }
+nav.menu.compact a:not([aria-current="page"]) .lbl-t { display: none; }
+nav.menu.compact a:not([aria-current="page"]) { padding: 7px 11px; }
+nav.menu a::after { content: attr(data-tip); position: absolute; z-index: 30; top: calc(100% + 12px); left: 50%; translate: -50% -6px; padding: 7px 11px; border-radius: 10px; background: var(--ink); color: #fff;
+  font-size: 12px; font-weight: 650; white-space: nowrap; opacity: 0; pointer-events: none; box-shadow: 0 12px 30px -10px rgba(11,10,31,.55), inset 0 0 0 1px rgba(165,160,255,.25); transition: opacity .15s, translate .35s var(--spring); }
+nav.menu:not(.compact) a::after, nav.menu.compact a[aria-current="page"]::after { display: none; }
+nav.menu.compact a:hover::after, nav.menu.compact a:focus-visible::after { opacity: 1; translate: -50% 0; }
+:root[data-theme="dark"] nav.menu a::after { background: #241f5c; }
 nav.menu::-webkit-scrollbar { display: none; }
 nav.menu .ind { position: absolute; z-index: 0; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 999px; background: var(--glint); background-size: 260% 100%; background-position: 100% 0;
   box-shadow: 0 6px 22px -6px rgba(82,224,177,.65), inset 0 1px 0 rgba(255,255,255,.6); transition: left .5s var(--spring), width .5s var(--spring), opacity .2s; opacity: 0; }
@@ -122,9 +129,11 @@ nav.menu a[aria-current="page"] .count { background: rgba(11,10,31,.12); color: 
 nav.menu .count.hot { background: var(--coral); color: #fff; }
 nav.menu kbd { display: none; }
 .tb-right { display: flex; align-items: center; gap: 8px; flex: none; }
-.cmdk { display: flex; align-items: center; gap: 10px; width: 250px; padding: 7px 8px 7px 12px; border-radius: 14px; border: 1px solid var(--tb-line); background: var(--tb-glass); color: var(--tb-muted); cursor: pointer; transition: border-color .2s, background .2s, color .2s; }
+.cmdk { display: flex; align-items: center; gap: 10px; width: 250px; min-width: 0; flex: 0 1 250px; padding: 7px 8px 7px 12px; border-radius: 14px; border: 1px solid var(--tb-line); background: var(--tb-glass); color: var(--tb-muted); cursor: pointer; transition: border-color .2s, background .2s, color .2s; }
 .cmdk:hover { border-color: var(--mint); color: var(--tb-ink); }
-.cmdk span { flex: 1; text-align: left; font-size: 13px; }
+.cmdk span { flex: 1; min-width: 0; text-align: left; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar.slim .cmdk { width: 38px; height: 38px; flex: none; padding: 0; justify-content: center; border-radius: 12px; } .topbar.slim .cmdk span, .topbar.slim .cmdk kbd { display: none; }
+.topbar.tight .me .who { display: none; }
 .topbar kbd { background: var(--tb-glass); border-color: var(--tb-line); color: var(--tb-muted); box-shadow: none; }
 .topbar .icon-btn { background: var(--tb-glass); border-color: var(--tb-line); color: var(--tb-muted); }
 .topbar .icon-btn:hover { color: var(--tb-ink); border-color: var(--mint); background: var(--tb-hover); }
@@ -598,6 +607,75 @@ dialog.palette { margin-top: 12vh; }
 .login .sheet .role-h { display: flex; align-items: center; gap: 8px; font-weight: 750; }
 
 
+
+
+/* account menu: opened from the person's chip, only by a click */
+.me-wrap { position: relative; }
+button.me { cursor: pointer; font: inherit; color: inherit; padding-right: 10px; transition: background .2s, border-color .2s; }
+button.me:hover { border-color: var(--mint); background: var(--tb-hover); }
+button.me .caret { rotate: 90deg; opacity: .7; transition: rotate .4s var(--spring); }
+.me-wrap.open button.me .caret { rotate: -90deg; }
+.umenu { position: absolute; right: 0; top: calc(100% + 12px); z-index: 40; width: 320px; padding: 8px; border-radius: 22px; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  box-shadow: 0 30px 70px -20px rgba(11,10,31,.45), 0 2px 6px rgba(11,10,31,.08); transform-origin: top right; opacity: 0; visibility: hidden; translate: 0 -6px; scale: .97;
+  transition: opacity .18s var(--ease), translate .4s var(--spring), scale .4s var(--spring), visibility 0s linear .18s; }
+.me-wrap.open .umenu { opacity: 1; visibility: visible; translate: 0 0; scale: 1; transition: opacity .18s var(--ease), translate .4s var(--spring), scale .4s var(--spring), visibility 0s; }
+.umenu-h { position: relative; display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 16px; overflow: hidden; isolation: isolate; color: #fff; background: linear-gradient(150deg, #0b0a1f, #17134a 70%, #2a1f7a); }
+.umenu-h::before { content: ""; position: absolute; inset: -60% -30% auto auto; width: 220px; height: 220px; border-radius: 50%; z-index: -1; filter: blur(30px); background: radial-gradient(circle, rgba(82,224,177,.35), transparent 65%); }
+.umenu-h .avatar { box-shadow: 0 0 0 2px rgba(255,255,255,.2); }
+.umenu-h .who { min-width: 0; display: grid; gap: 1px; }
+.umenu-h .who b { font-family: var(--display); font-size: 16.5px; font-weight: 750; letter-spacing: -.2px; }
+.umenu-h .who span { font-size: 12px; color: rgba(236,235,255,.72); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.umenu-h .sig { display: inline-flex; gap: 5px; align-items: center; margin-top: 3px; font-size: 11.5px; font-weight: 700; color: var(--mint); }
+.umenu-h .sig.off { color: #ffb68f; } .umenu-h .sig.role-admin, .umenu-h .sig.role-owner { color: #ffb4ab; } .umenu-h .sig.role-auditor { color: var(--lav); }
+.umenu-facts { display: grid; gap: 6px; padding: 12px 10px 6px; }
+.umenu-facts div { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; }
+.umenu-facts span { color: var(--faint); white-space: nowrap; } .umenu-facts b { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.umenu-sec { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; margin-top: 4px; border-top: 1px solid var(--line); }
+.umenu-l { font-size: 11px; text-transform: uppercase; letter-spacing: .9px; color: var(--faint); font-weight: 750; }
+.umenu-list, .umenu-foot { display: grid; gap: 2px; padding-top: 6px; border-top: 1px solid var(--line); }
+.umenu-foot { margin-top: 6px; }
+.umenu-i { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 14px; background: none; cursor: pointer; font: inherit; color: var(--text); text-align: left; transition: background .15s; }
+.umenu-i .ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--panel-2); color: var(--muted); transition: transform .4s var(--spring), background .2s, color .2s; }
+.umenu-i .lbl { flex: 1; font-weight: 600; }
+.umenu-i .keys { display: inline-flex; gap: 4px; }
+.umenu-i:hover, .umenu-i:focus-visible { background: var(--bg-soft); }
+.umenu-i:hover .ic, .umenu-i:focus-visible .ic { background: var(--ink); color: var(--mint); transform: rotate(-8deg) scale(1.06); }
+.umenu-i.danger { color: var(--crit-ink); } .umenu-i.danger .ic { background: var(--crit-bg); color: var(--crit-ink); }
+.umenu-i.danger:hover .ic, .umenu-i.danger:focus-visible .ic { background: var(--crit); color: #fff; }
+.umenu kbd { background: linear-gradient(var(--panel), var(--panel-2)); border-color: var(--line-strong); color: var(--muted); box-shadow: 0 2px 0 var(--line-strong); }
+
+/* sortable, filterable tables */
+.smart { display: grid; gap: 12px; min-width: 0; }
+.ttools { display: grid; gap: 10px; }
+.tline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tline .input { flex: 1 1 280px; max-width: 520px; }
+.tcount { display: inline-flex; align-items: baseline; gap: 4px; padding: 5px 11px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; transition: background .25s, color .25s; }
+.tcount b { color: var(--text); font-weight: 750; }
+.tcount.on { background: var(--ink); color: rgba(255,255,255,.7); } .tcount.on b { color: var(--mint); }
+:root[data-theme="dark"] .tcount.on { background: var(--mint); color: rgba(11,10,31,.7); } :root[data-theme="dark"] .tcount.on b { color: var(--ink); }
+.tclear { margin-left: auto; }
+.tfacets { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.tfacet { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tfacet-l { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--faint); font-weight: 750; }
+.twrap { overflow: auto; border-radius: 16px; }
+table.smart-t th { padding: 0; white-space: nowrap; }
+table.smart-t th:not(:has(.th-sort)) { padding: 13px 14px; }
+.th-sort { display: inline-flex; align-items: center; gap: 6px; width: 100%; padding: 13px 14px; border: 0; background: none; cursor: pointer; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; font-weight: inherit; transition: color .2s; }
+th.num .th-sort { justify-content: flex-end; }
+.th-sort .arr { display: inline-grid; opacity: .35; transition: opacity .2s, transform .45s var(--spring); }
+.th-sort:hover { color: var(--text); } .th-sort:hover .arr { opacity: .8; }
+.th-sort.on { color: var(--text); } .th-sort.on .arr { opacity: 1; color: var(--accent); }
+.th-sort.desc .arr { transform: rotate(180deg); }
+table.smart-t th.sorted { box-shadow: inset 0 -2px 0 var(--mint); }
+table.smart-t tbody tr { transition: background .15s; }
+table.smart-t tbody tr:hover td { background: var(--bg-soft); }
+table.smart-t tr.t-in { animation: row-in .35s var(--glide) both; animation-delay: calc(var(--i, 0) * 18ms); }
+@keyframes row-in { from { opacity: 0; transform: translateY(6px); } }
+.tempty .empty { padding: 36px 20px; }
+.inline { display: inline-flex; gap: 10px; align-items: center; }
+td.t-right { text-align: right; white-space: nowrap; }
+.row-actions { display: inline-flex; gap: 6px; align-items: center; }
+
 /* review partner: Claude's brief, inline above the decision */
 .partner { overflow: hidden; }
 .partner::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, var(--mint), var(--lav), var(--brand)); }
@@ -645,12 +723,7 @@ dialog.palette { margin-top: 12vh; }
 .select { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 6px 10px; font-weight: 600; cursor: pointer; }
 .select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
 
-@media (max-width: 1320px) {
-  nav.menu a:not([aria-current="page"]) .lbl-t { display: none; }
-  nav.menu a:not([aria-current="page"]) { padding: 7px 11px; }
-  .cmdk { width: auto; } .cmdk span, .cmdk kbd { display: none; }
-  .me .who { display: none; }
-}
+
 @media (max-width: 1100px) {
   .grid.three, .review, .grid.two { grid-template-columns: 1fr; }
   .queue { position: static; max-height: none; }
@@ -660,9 +733,9 @@ dialog.palette { margin-top: 12vh; }
 @media (max-width: 760px) {
   .topbar { flex-wrap: wrap; width: calc(100% - 16px); margin-top: 8px; top: 8px; padding: 8px; gap: 8px; }
   .brand b { display: none; }
-  nav.menu { order: 3; flex: 1 1 100%; margin: 0; }
+  nav.menu { order: 3; flex: 1 1 100%; margin: 0; overflow-x: auto; }
+  nav.menu a::after { display: none; }
   .tb-right { margin-left: auto; }
-  #theme-switch svg { display: none; }
   main.page { padding: 24px 16px 64px; }
   .radar { width: 270px; height: 270px; }
   .stamp { display: none; }
@@ -688,8 +761,6 @@ dialog.palette { margin-top: 12vh; }
     <div class="tb-right">
       <button class="cmdk" id="cmdk" type="button" aria-label="Search and jump (Ctrl K)"></button>
       <button class="icon-btn" id="rescan" type="button" title="Scan again  (R)" aria-label="Scan again"></button>
-      <label class="switch accent" id="theme-switch" title="Dark mode"></label>
-      <button class="icon-btn" id="keys-btn" type="button" title="Keyboard shortcuts  (?)" aria-label="Keyboard shortcuts"></button>
       <div id="me"></div>
     </div>
   </header>
@@ -799,7 +870,7 @@ const ICONS = {
   keyboard: ["M2 6h20v12H2z", "M6 10h.01", "M10 10h.01", "M14 10h.01", "M18 10h.01", "M7 14h10"],
   command: ["M18 3a3 3 0 0 0-3 3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 0 0 0-6z"],
   enter: ["M9 10 4 15l5 5", "M20 4v7a4 4 0 0 1-4 4H4"],
-  updown: ["m7 15 5 5 5-5", "m7 9 5-5 5 5"],
+  updown: ["m7 15 5 5 5-5", "m7 9 5-5 5 5"], up: ["m6 15 6-6 6 6"],
   esc: ["M18 6 6 18", "m6 6 12 12"],
   sparkles: ["M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"],
   layers: ["m12 2-10 5 10 5 10-5-10-5z", "m2 12 10 5 10-5"],
@@ -903,6 +974,87 @@ function searchBox(value, onInput, placeholder, id = "q") {
   const input = h("input", { id, type: "search", placeholder, value, "aria-label": placeholder, autocomplete: "off", oninput: (e) => { onInput(e.target.value); clear.classList.toggle("hidden", !e.target.value); } });
   const clear = h("button", { class: `clear${value ? "" : " hidden"}`, type: "button", "aria-label": "Clear", onclick: () => { input.value = ""; onInput(""); clear.classList.add("hidden"); input.focus(); } }, icon("x", "i xs"));
   return h("div", { class: "input", style: { flex: "1 1 260px" } }, icon("search", "i sm"), input, clear);
+}
+
+
+// ---------------------------------------------------------------- tables you can sort and filter
+// One component for every table: click a heading to sort (again to reverse), type to filter, pick
+// chips to narrow down. It redraws only itself, so typing never loses focus; state survives re-renders.
+const TABLES = {};
+const blank = (v) => v === null || v === undefined || v === "";
+function cmpValues(a, b) {
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+}
+/**
+ * columns: [{ id, label, cell(row) -> node|text, value(row) -> sortable (omit: not sortable), num, desc (sort newest/largest first), width }]
+ * opts: { search(row) -> text, placeholder, facets: [{ id, label, all, get(row), options: [{ value, label, badge }] }],
+ *         sort: [columnId, 1|-1], rowAttrs(row) -> attrs, empty: node, compact }
+ */
+function smartTable(key, columns, rows, opts = {}) {
+  const st = (TABLES[key] ||= { q: "", facets: {}, col: opts.sort ? opts.sort[0] : null, dir: opts.sort ? opts.sort[1] : 1 });
+  const head = h("thead"), body = h("tbody"), table = h("table", { class: "data smart-t" }, head, body);
+  const count = h("span", { class: "tcount", "aria-live": "polite" });
+  const facetBox = h("div", { class: "tfacets" });
+  const emptyEl = h("div", { class: "tempty hidden" }, opts.empty || emptyState("Nothing matches", "Try another search or clear a filter.", false));
+  let first = true;
+  const visible = () => {
+    const q = st.q.trim().toLowerCase();
+    const terms = q.split(/\s+/).filter(Boolean);
+    let out = rows.filter((r) => {
+      const text = opts.search ? opts.search(r).toLowerCase() : "";
+      return terms.every((t) => text.includes(t)) && (opts.facets || []).every((f) => !st.facets[f.id] || String(f.get(r)) === st.facets[f.id]);
+    });
+    const col = columns.find((c) => c.id === st.col && c.value);
+    if (col) out = [...out].sort((a, b) => {
+      const va = col.value(a), vb = col.value(b);
+      if (blank(va) || blank(vb)) return blank(va) === blank(vb) ? 0 : blank(va) ? 1 : -1;  // empties last, either way
+      return st.dir * cmpValues(va, vb);
+    });
+    return out;
+  };
+  const drawHead = () => head.replaceChildren(h("tr", {}, columns.map((c) => {
+    const on = st.col === c.id && !!c.value;
+    const th = h("th", { class: `${c.num ? "num" : ""}${on ? " sorted" : ""}`, "aria-sort": on ? (st.dir > 0 ? "ascending" : "descending") : null },
+      c.value ? h("button", { class: `th-sort${on ? " on" : ""}${on && st.dir < 0 ? " desc" : ""}`, type: "button", title: `Sort by ${c.label.toLowerCase()}`,
+        onclick: () => { if (st.col === c.id) st.dir = -st.dir; else { st.col = c.id; st.dir = c.desc ? -1 : 1; } draw(); } },
+        h("span", { text: c.label }), h("span", { class: "arr", "aria-hidden": "true" }, icon(on ? "up" : "updown", "i xs"))) : (c.label || ""));
+    if (c.width) th.style.width = c.width;
+    return th;
+  })));
+  const drawFacets = () => facetBox.replaceChildren(...(opts.facets || []).map((f) => {
+    const counts = countBy(rows, (r) => String(f.get(r)));
+    const options = (typeof f.options === "function" ? f.options(rows) : f.options).filter((o) => counts[o.value] || st.facets[f.id] === o.value);
+    if (options.length < 2 && !st.facets[f.id]) return null;  // nothing to choose between
+    return h("div", { class: "tfacet" }, h("span", { class: "tfacet-l", text: f.label }),
+      chips([{ value: "", label: f.all || "All", count: rows.length }, ...options.map((o) => ({ ...o, count: counts[o.value] || 0 }))],
+        st.facets[f.id] || "", (v) => { st.facets[f.id] = v; draw(); }, f.label));
+  }).filter(Boolean));
+  const draw = () => {
+    drawHead();
+    const list = visible();
+    body.replaceChildren(...list.map((r, i) => {
+      const tr = h("tr", opts.rowAttrs ? opts.rowAttrs(r) : {}, columns.map((c) => h("td", { class: c.num ? "num" : c.cls || "" }, c.cell(r))));
+      if (!first) { tr.classList.add("t-in"); tr.style.setProperty("--i", String(Math.min(i, 12))); }
+      return tr;
+    }));
+    first = false;
+    table.classList.toggle("hidden", !list.length);
+    emptyEl.classList.toggle("hidden", !!list.length);
+    const filtered = list.length !== rows.length;
+    count.replaceChildren(h("b", { text: list.length }), filtered ? ` of ${rows.length}` : ` ${list.length === 1 ? opts.noun || "row" : (opts.nouns || `${opts.noun || "row"}s`)}`);
+    count.classList.toggle("on", filtered);
+    clear.classList.toggle("hidden", !filtered);
+    drawFacets();
+  };
+  const clear = h("button", { class: "btn sm tclear hidden", type: "button", onclick: () => { st.q = ""; st.facets = {}; const inp = wrap.querySelector(".ttools input"); if (inp) inp.value = ""; draw(); } },
+    icon("x", "i xs"), "Clear filters");
+  const tools = opts.search || opts.facets ? h("div", { class: "ttools" },
+    h("div", { class: "tline" }, opts.search ? searchBox(st.q, (v) => { st.q = v; draw(); }, opts.placeholder || "Filter…", `tq-${key}`) : null, count, clear),
+    facetBox) : null;
+  const wrap = h("div", { class: `smart${opts.compact ? " compact" : ""}` }, tools, h("div", { class: "twrap" }, table), emptyEl);
+  draw();
+  return wrap;
 }
 
 // ---------------------------------------------------------------- tooltip
@@ -1108,35 +1260,81 @@ function radar(items, centerValue, centerLabel, onPick, key) {
 /** Pill nav with a sliding indicator that survives re-renders (so it glides between pages). */
 function navLinks(items) {
   const menu = $("menu"), ind = menu.querySelector(".ind") || h("span", { class: "ind", "aria-hidden": "true" });
-  menu.replaceChildren(ind, ...items.map((it) => h("a", { href: `#/${it.id}`, "aria-current": it.current ? "page" : null, title: it.key ? `${it.label}  (${it.key})` : it.label },
-    icon(it.id), h("span", { class: "lbl-t", text: it.label }), it.count != null ? h("span", { class: `count${it.hot ? " hot" : ""}`, text: it.count }) : null)));
-  requestAnimationFrame(placeIndicator);
+  menu.replaceChildren(ind, ...items.map((it) => h("a", { href: `#/${it.id}`, "aria-current": it.current ? "page" : null, "aria-label": it.label,
+    "data-tip": it.key ? `${it.label} · ${it.key}` : it.label },
+    icon(it.id), h("span", { class: "lbl-t", text: it.short || it.label }), it.count != null ? h("span", { class: `count${it.hot ? " hot" : ""}`, text: it.count }) : null)));
+  requestAnimationFrame(fitBar);
 }
+/** Make the bar fit: first the tabs drop their labels (the current one keeps it), then search and the name shrink. */
+function fitBar() {
+  // Measure real widths (the sliding highlight and hidden hover labels must not count as overflow).
+  const bar = $("topbar"), menu = $("menu"), brand = bar.querySelector(".brand"), right = bar.querySelector(".tb-right");
+  bar.classList.remove("slim", "tight"); menu.classList.remove("compact");
+  const tabs = () => [...menu.children].filter((c) => !c.classList.contains("ind"));
+  const menuNeed = () => tabs().reduce((n, c) => n + c.offsetWidth, 0) + 2 * Math.max(0, tabs().length - 1) + 8;
+  const cs = getComputedStyle(bar), room = bar.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const stacked = window.innerWidth <= 760;  // the tabs get a row of their own
+  const over = () => stacked ? menuNeed() > room : brand.offsetWidth + menuNeed() + right.offsetWidth + 2 * 14 + 24 > room;
+  // Give way in order: the search label, then the tab labels (the current one stays), then the name.
+  if (over()) bar.classList.add("slim");
+  if (over()) menu.classList.add("compact");
+  if (over()) bar.classList.add("tight");
+  placeIndicator();
+}
+new ResizeObserver(() => requestAnimationFrame(fitBar)).observe($("topbar"));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitBar());
 function placeIndicator() {
   const menu = $("menu"), ind = menu.querySelector(".ind"), on = menu.querySelector('a[aria-current="page"]');
   if (!ind) return;
   if (!on) { ind.classList.remove("on"); return; }
   ind.style.left = `${on.offsetLeft}px`; ind.style.width = `${on.offsetWidth}px`; ind.classList.add("on");
 }
-/** The person, in the bar: avatar, name, one status line, sign out. */
-function meChip(name, line, cls, title, onSignOut) {
-  return h("div", { class: "me", title }, avatar(name),
-    h("div", { class: "who" }, h("div", { class: "name", text: shortName(name) }), h("div", { class: `sig ${cls}` }, ...line)),
-    h("button", { class: "icon-btn sm", type: "button", title: "Sign out", "aria-label": "Sign out", onclick: onSignOut }, icon("logout", "i sm")));
+/**
+ * The account menu: the person's chip in the bar opens it (and only a click opens it). Inside:
+ * who you are, appearance, shortcuts to the pages you manage, keyboard shortcuts, sign out.
+ * opts: { name, email, line: [nodes], cls, facts: [[label, value]], items: [{ icon, label, keys, run, danger }], onSignOut }
+ */
+let accountOpen = false;
+function userMenu(opts) {
+  const items = [...(opts.items || []), { icon: "keyboard", label: "Keyboard shortcuts", keys: ["?"], run: openKeys }];
+  const btn = h("button", { class: "me", type: "button", "aria-haspopup": "menu", "aria-expanded": String(accountOpen), "aria-label": `Account: ${shortName(opts.name)}` },
+    avatar(opts.name), h("div", { class: "who" }, h("div", { class: "name", text: shortName(opts.name) }), h("div", { class: `sig ${opts.cls || ""}` }, ...opts.line)),
+    icon("chevron", "i xs caret"));
+  const dark = document.documentElement.dataset.theme === "dark";
+  const entry = (it) => h("button", { class: `umenu-i${it.danger ? " danger" : ""}`, type: "button", role: "menuitem", onclick: () => { setAccount(false); it.run(); } },
+    h("span", { class: "ic" }, icon(it.icon, "i sm")), h("span", { class: "lbl", text: it.label }), it.keys ? h("span", { class: "keys" }, it.keys.map((k) => h("kbd", { text: k }))) : null);
+  const panel = h("div", { class: "umenu", role: "menu", "aria-label": "Account" },
+    h("div", { class: "umenu-h" }, avatar(opts.name, "lg"),
+      h("div", { class: "who" }, h("b", { text: shortName(opts.name) }), opts.email ? h("span", { text: opts.email }) : null, h("div", { class: `sig ${opts.cls || ""}` }, ...opts.line))),
+    (opts.facts || []).length ? h("div", { class: "umenu-facts" }, opts.facts.map(([k, v]) => h("div", {}, h("span", { text: k }), h("b", { text: v, title: v })))) : null,
+    h("div", { class: "umenu-sec" }, h("span", { class: "umenu-l", text: "Appearance" }),
+      seg([{ value: "light", label: "Light", icon: "sun" }, { value: "dark", label: "Dark", icon: "moon" }], dark ? "dark" : "light", (v) => setTheme(v), { label: "Theme" })),
+    h("div", { class: "umenu-list" }, items.map(entry)),
+    h("div", { class: "umenu-foot" }, entry({ icon: "logout", label: "Sign out", run: opts.onSignOut, danger: true })));
+  const wrap = h("div", { class: `me-wrap${accountOpen ? " open" : ""}` }, btn, panel);
+  btn.addEventListener("click", (e) => { e.stopPropagation(); setAccount(!accountOpen); });
+  panel.addEventListener("click", (e) => e.stopPropagation());
+  panel.addEventListener("keydown", (e) => {
+    const list = [...panel.querySelectorAll("[role=menuitem]")], i = list.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); list[(i + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length].focus(); }
+  });
+  requestAnimationFrame(() => placeThumbs(wrap));
+  return wrap;
 }
+function setAccount(open) {
+  accountOpen = open;
+  const wrap = document.querySelector(".me-wrap"); if (!wrap) return;
+  wrap.classList.toggle("open", open);
+  wrap.querySelector(".me").setAttribute("aria-expanded", String(open));
+  if (open) requestAnimationFrame(() => { placeThumbs(wrap); const first = wrap.querySelector("[role=menuitem]"); if (first) first.focus({ preventScroll: true }); });
+}
+document.addEventListener("click", () => { if (accountOpen) setAccount(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && accountOpen) { setAccount(false); const b = document.querySelector(".me-wrap .me"); if (b) b.focus(); } });
 /** Search, theme switch and shortcuts: the same in both views. */
 function barControls(cmdkText, rescanTitle, loading = false) {
   $("cmdk").replaceChildren(icon("search", "i sm"), h("span", { text: cmdkText }), h("kbd", { text: MOD }), h("kbd", { text: "K" }));
   $("rescan").replaceChildren(icon("refresh", loading ? "i sm spin" : "i sm"));
   $("rescan").disabled = loading; $("rescan").title = rescanTitle;
-  const t = $("theme-switch");
-  if (!t.firstChild) {
-    t.append(icon("sun", "i sm"), h("input", { type: "checkbox", role: "switch", "aria-label": "Dark mode", onchange: (e) => setTheme(e.target.checked ? "dark" : "light") }),
-      h("span", { class: "track", "aria-hidden": "true" }), icon("moon", "i sm"));
-    t.style.gap = "8px";
-  }
-  t.querySelector("input").checked = document.documentElement.dataset.theme === "dark";
-  $("keys-btn").replaceChildren(icon("keyboard", "i sm"));
 }
 /** Sign-in: the whole screen is the stage; the statement on the left, a white sheet on the right. */
 function signinShell(...sheetKids) {
@@ -1220,8 +1418,15 @@ function renderChrome() {
   if (S) {
     KICKER = `${S.include_user ? "This machine" : "Project"} · ${S.project || S.root}`;
     setScanned(ui.loading ? "· scanning…" : `· scanned ${rel(S.scanned_at)}`);
-    $("me").replaceChildren(meChip(S.identity, S.signing.key ? [icon("key", "i xs"), S.signing.verifying ? "Signing · verified" : "Signing decisions"] : [icon("key", "i xs"), "Not signing"],
-      S.signing.key ? "" : "off", `${SESSION && SESSION.username ? `Signed in as ${SESSION.username} (user group)\n` : ""}Decisions recorded as ${S.identity}\nWindows account: ${S.account}${S.signing.fingerprint ? `\nKey ${S.signing.fingerprint}` : ""}`, signOut));
+    const [, mail] = String(S.identity).split(" <");
+    $("me").replaceChildren(userMenu({
+      name: S.identity, email: SESSION && SESSION.username ? SESSION.username : (mail || "").replace(/>$/, ""),
+      line: S.signing.key ? [icon("key", "i xs"), S.signing.verifying ? "Signing · verified" : "Signing decisions"] : [icon("key", "i xs"), "Not signing"], cls: S.signing.key ? "" : "off",
+      facts: [["Group", SESSION && SESSION.role === "user" ? "User" : "This machine only"], ["Decisions recorded as", S.identity], ["Windows account", S.account || "—"],
+        ...(S.signing.fingerprint ? [["Signing key", S.signing.fingerprint]] : [])],
+      items: [{ icon: "history", label: "My decisions", run: () => go("history") }],
+      onSignOut: signOut,
+    }));
   }
   barControls("Search surfaces, pages, actions…", "Scan again  (R)", ui.loading);
 }
@@ -1688,28 +1893,31 @@ function pageBatch() {
 // =================================================================================================
 function pageInventory() {
   const base = surfaces();
-  const ecoCounts = countBy(base, (s) => s.ecosystem), statusCounts = countBy(base, (s) => s.status);
-  const tools = h("div", { class: "stack", style: { marginBottom: "16px" } },
-    h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap" } }, searchBox(ui.q, (v) => { ui.q = v; const t = $("inv-body"); if (t) t.replaceChildren(...invRows()); }, "Search surfaces…")),
-    chips([{ value: "", label: "All ecosystems", count: base.length }, ...Object.keys(ecoCounts).sort().map((e) => ({ value: e, label: e, badge: ecoBadge(e), count: ecoCounts[e] }))], ui.eco, (v) => { ui.eco = v; renderPage(); }, "Ecosystem"),
-    chips([{ value: "", label: "Any status" }, ...Object.keys(statusCounts).sort().map((s) => ({ value: s, label: STATUS_LABEL[s] || s, count: statusCounts[s] }))], ui.status, (v) => { ui.status = v; renderPage(); }, "Status"));
-  const rows = invRows();
-  const table = h("div", { class: "card", style: { overflow: "auto" } }, h("table", { class: "data" },
-    h("thead", {}, h("tr", {}, h("th", { text: "Surface" }), h("th", { text: "Ecosystem" }), h("th", { text: "Risk" }), h("th", { text: "Status" }), h("th", { text: "Last decision" }), h("th", {}))),
-    h("tbody", { id: "inv-body" }, rows)));
-  return [head("Inventory", `Every agent surface found (${base.length}), approved or not.`), tools, rows.length ? table : h("div", { class: "card" }, emptyState("No matches", "Try another filter.", false))];
-}
-function invRows() {
-  return surfaces().filter((s) => matches(s)).sort(bySeverity).map((s) => {
-    const last = s.history[0];
-    return h("tr", { class: "click", tabindex: "0", onclick: () => go("review", s.id), onkeydown: (e) => { if (e.key === "Enter") go("review", s.id); } },
-      h("td", { class: "cell-t" }, h("b", { text: s.label }), h("span", { class: "mono", text: s.source || s.id })),
-      h("td", {}, h("span", { style: { display: "inline-flex", gap: "8px", alignItems: "center" } }, ecoBadge(s.ecosystem), s.ecosystem)),
-      h("td", {}, sevChip(s.worst)), h("td", {}, statusChip(s.status)),
-      h("td", {}, last ? h("span", { style: { display: "inline-flex", gap: "8px", alignItems: "center" } }, avatar(last.by, "sm"),
-        h("span", {}, h("b", { text: last.decision === "reject" ? "Rejected" : "Approved" }), h("div", { class: "faint", style: { fontSize: "12px" }, text: rel(last.at) }))) : h("span", { class: "faint", text: "—" })),
-      h("td", { style: { width: "28px" } }, icon("chevron", "i sm go")));
+  // The overview's tiles and bars open this page pre-filtered (ui.eco / ui.status): hand that to the table once.
+  const st = (TABLES.inventory ||= { q: "", facets: {}, col: "risk", dir: -1 });
+  if (ui.eco || ui.status) { st.facets = { eco: ui.eco || "", status: ui.status || "" }; st.q = ""; ui.eco = ""; ui.status = ""; }
+  const rowLink = (s) => ({ class: "click", tabindex: "0", onclick: () => go("review", s.id), onkeydown: (e) => { if (e.key === "Enter") go("review", s.id); } });
+  const table = smartTable("inventory", [
+    { id: "surface", label: "Surface", value: (s) => s.label, cell: (s) => h("div", { class: "cell-t" }, h("b", { text: s.label }), h("span", { class: "mono", text: s.source || s.id })) },
+    { id: "eco", label: "Ecosystem", value: (s) => s.ecosystem, cell: (s) => h("span", { class: "inline" }, ecoBadge(s.ecosystem), s.ecosystem) },
+    { id: "risk", label: "Risk", value: (s) => rank(s.worst), desc: true, cell: (s) => sevChip(s.worst) },
+    { id: "status", label: "Status", value: (s) => STATUS_LABEL[s.status] || s.status, cell: (s) => statusChip(s.status) },
+    { id: "last", label: "Last decision", value: (s) => (s.history[0] || {}).at, desc: true, cell: (s) => {
+      const last = s.history[0];
+      return last ? h("span", { class: "inline" }, avatar(last.by, "sm"), h("span", {}, h("b", { text: last.decision === "reject" ? "Rejected" : "Approved" }), h("div", { class: "faint", style: { fontSize: "12px" }, text: rel(last.at) })))
+        : h("span", { class: "faint", text: "—" });
+    } },
+    { id: "go", label: "", cell: () => icon("chevron", "i sm go"), width: "28px" },
+  ], base, {
+    search: (s) => [s.label, s.id, s.source, s.ecosystem, ...s.findings.map((f) => f.message)].join(" "), placeholder: "Search surfaces, paths, findings…", noun: "surface",
+    facets: [
+      { id: "eco", label: "Ecosystem", all: "All", get: (s) => s.ecosystem, options: (rows) => [...new Set(rows.map((s) => s.ecosystem))].sort().map((e) => ({ value: e, label: e, badge: ecoBadge(e) })) },
+      { id: "status", label: "Status", all: "Any", get: (s) => s.status, options: (rows) => [...new Set(rows.map((s) => s.status))].sort().map((v) => ({ value: v, label: STATUS_LABEL[v] || v })) },
+      { id: "risk", label: "Risk", all: "Any", get: (s) => s.worst || "none", options: [...["critical", "high", "medium", "low", "info"].map((v) => ({ value: v, label: cap(v) })), { value: "none", label: "No changes" }] },
+    ],
+    rowAttrs: rowLink,
   });
+  return [head("Inventory", `Every agent surface found (${base.length}), approved or not.`), h("div", { class: "card" }, h("div", { class: "card-b" }, table))];
 }
 
 // =================================================================================================
@@ -2042,11 +2250,19 @@ const HubApp = (() => {
   // ---------------------------------------------------------------- chrome: same shell as the local app
   function chrome() {
     const on = (id) => ui.route.page === id || (id === "timeline" && ui.route.page === "event") || (id === "machines" && ui.route.page === "machine");
-    navLinks(PAGES.map((pg) => ({ id: pg.id, label: pg.label, key: pg.key, current: on(pg.id) })));
+    const SHORT = { denials: "Denials", people: "People" };
+    navLinks(PAGES.map((pg) => ({ id: pg.id, label: pg.label, short: SHORT[pg.id], key: pg.key, current: on(pg.id) })));
     KICKER = `Fleet hub · ${HUB_URL ? new URL(HUB_URL).host : location.host}`;
     setScanned(manages() ? `· ${(ROLE_LABEL[hs.role] || hs.role).toLowerCase()}` : seesAll() ? "· read-only audit" : "· your machines");
-    $("me").replaceChildren(meChip(hs.me || "?", [icon("shieldok", "i xs"), ROLE_LABEL[hs.role] || hs.role], `role-${hs.role}`, `${hs.me || ""}${hs.email ? `\n${hs.email}` : ""}`,
-      async () => { if (HOST === "local") return signOut(); await api("/auth/logout", {}); location.reload(); }));
+    $("me").replaceChildren(userMenu({
+      name: hs.me || "?", email: hs.username || hs.email, line: [icon("shieldok", "i xs"), ROLE_LABEL[hs.role] || hs.role], cls: `role-${hs.role}`,
+      facts: [["Organisation hub", HUB_URL ? new URL(HUB_URL).host : location.host]],
+      items: [
+        ...(manages() ? [{ icon: "people", label: "People & access", run: () => go("people") }, { icon: "adminlog", label: "Admin log", run: () => go("adminlog") }] : []),
+        ...(manages() && HOST === "local" ? [{ icon: "settings", label: "Settings", run: () => go("settings") }] : []),
+      ],
+      onSignOut: async () => { if (HOST === "local") return signOut(); await api("/auth/logout", {}); location.reload(); },
+    }));
     barControls("Jump to a page or action…", "Reload data  (R)");
   }
   let renderSeq = 0;
@@ -2237,26 +2453,51 @@ const HubApp = (() => {
     if (!rows.length) return [head(PAGES[2].label, "Machines reporting to this hub."), card(hs.role === "user" ? "No machines linked to you" : "No machines yet", h("div", {},
       h("p", { class: "muted", text: hs.role === "user" ? "Ask an admin to issue your machine's worker token with your email." : "Enroll a machine:" }),
       hs.role === "user" ? null : h("pre", { class: "preview", text: "agentdrift-fleet hub token create --name <machine> --role worker --email <owner>\nagentdrift-fleet worker enroll --hub <hub URL> --root C:\\Code --agent-logs\nagentdrift-fleet worker schedule --apply" })))];
-    return [head(PAGES[2].label, `${plural(rows.length, "machine")} ${hs.role === "user" ? "linked to you" : "reporting to this hub"}.`), h("div", { class: "card", style: { overflow: "auto" } }, h("table", { class: "data" },
-      h("thead", {}, h("tr", {}, ["Machine", "Last report", "Surfaces", "Broad grants now", "Unapproved", "Changes 7d", "Denials 7d", ""].map((t, i) => h("th", { class: i > 1 && i < 7 ? "num" : "", text: t })))),
-      h("tbody", {}, rows.map((m) => h("tr", { class: "click", tabindex: "0", onclick: () => go("machine", m.id), onkeydown: (ev) => { if (ev.key === "Enter") go("machine", m.id); } },
-        h("td", {}, h("span", { style: { display: "inline-flex", gap: "10px", alignItems: "center" } }, avatar(m.identity || m.hostname, ""), h("span", { class: "cell-t" }, h("b", { text: m.hostname || m.id }),
-          h("span", { text: `${seesAll() ? (m.owner_email ? `owner ${m.owner_email}` : "no owner") : m.identity || ""} · ${m.os || ""}` })))),
-        h("td", { text: rel(m.last_seen), title: full(m.last_seen) }), h("td", { class: "num", text: m.surfaces }),
-        h("td", { class: "num" }, m.risky_now ? h("span", { class: "chip high plain", text: m.risky_now }) : "0"), h("td", { class: "num" }, m.unapproved ? h("span", { class: "chip bad plain", text: m.unapproved }) : "0"),
-        h("td", { class: "num" }, String(m.changes_7d), m.high_7d ? h("span", { class: "chip critical plain", style: { marginLeft: "6px" }, text: `${m.high_7d} high+` }) : null), h("td", { class: "num", text: m.denials_7d }),
-        h("td", {}, icon("chevron", "i sm go")))))))];
+    const owner = (m) => seesAll() ? (m.owner_email ? `owner ${m.owner_email}` : "no owner") : m.identity || "";
+    const num = (n, cls) => n ? h("span", { class: `chip ${cls} plain`, text: n }) : h("span", { class: "faint", text: "0" });
+    const table = smartTable("machines", [
+      { id: "machine", label: "Machine", value: (m) => m.hostname || m.id, cell: (m) => h("span", { class: "inline" }, avatar(m.identity || m.hostname, ""),
+        h("span", { class: "cell-t" }, h("b", { text: m.hostname || m.id }), h("span", { text: `${owner(m)} · ${m.os || ""}` }))) },
+      { id: "seen", label: "Last report", value: (m) => m.last_seen, desc: true, cell: (m) => h("span", { text: rel(m.last_seen), title: full(m.last_seen) }) },
+      { id: "surfaces", label: "Surfaces", num: true, desc: true, value: (m) => m.surfaces || 0, cell: (m) => String(m.surfaces || 0) },
+      { id: "risky", label: "Broad grants", num: true, desc: true, value: (m) => m.risky_now || 0, cell: (m) => num(m.risky_now, "high") },
+      { id: "unapproved", label: "Unapproved", num: true, desc: true, value: (m) => m.unapproved || 0, cell: (m) => num(m.unapproved, "bad") },
+      { id: "changes", label: "Changes 7d", num: true, desc: true, value: (m) => m.changes_7d || 0,
+        cell: (m) => h("span", {}, String(m.changes_7d || 0), m.high_7d ? h("span", { class: "chip critical plain", style: { marginLeft: "6px" }, text: `${m.high_7d} high+` }) : null) },
+      { id: "denials", label: "Denials 7d", num: true, desc: true, value: (m) => m.denials_7d || 0, cell: (m) => String(m.denials_7d || 0) },
+      { id: "go", label: "", cell: () => icon("chevron", "i sm go"), width: "28px" },
+    ], rows, {
+      search: (m) => [m.hostname, m.id, m.identity, m.owner_email, m.os].join(" "), placeholder: "Search machine, person, owner…", noun: "machine", sort: ["risky", -1],
+      facets: [
+        { id: "health", label: "Shows", all: "All", get: (m) => (m.risky_now || m.unapproved || m.high_7d ? "attention" : "clean"),
+          options: [{ value: "attention", label: "Needs attention" }, { value: "clean", label: "Clean" }] },
+        { id: "fresh", label: "Reported", all: "Any time", get: (m) => (Date.now() - new Date(m.last_seen).getTime() < 86400e3 ? "24h" : "older"),
+          options: [{ value: "24h", label: "Last 24 h" }, { value: "older", label: "Over a day ago" }] },
+        ...(seesAll() ? [{ id: "owner", label: "Owner", all: "Anyone", get: (m) => (m.owner_email ? "owned" : "none"), options: [{ value: "owned", label: "Has an owner" }, { value: "none", label: "No owner" }] }] : []),
+      ],
+      rowAttrs: (m) => ({ class: "click", tabindex: "0", onclick: () => go("machine", m.id), onkeydown: (ev) => { if (ev.key === "Enter") go("machine", m.id); } }),
+    });
+    return [head(PAGES[2].label, `${plural(rows.length, "machine")} ${hs.role === "user" ? "linked to you" : "reporting to this hub"}.`), h("div", { class: "card" }, h("div", { class: "card-b" }, table))];
   }
   async function pageMachine() {
     const d = await api(`/api/v1/machines/${encodeURIComponent(ui.route.id)}`), m = d.machine;
     const [ev, den] = await Promise.all([api(`/api/v1/events?machine_id=${encodeURIComponent(m.id)}&limit=50&first_seen=1`), api(`/api/v1/denials?machine_id=${encodeURIComponent(m.id)}&limit=50`)]);
     const risky = d.surfaces.filter((s) => s.risk === "critical" || s.risk === "high");
-    const surfaces = h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Surface", "Where", "Broadest grant", "Repo baseline", "Since"].map((t) => h("th", { text: t })))),
-      h("tbody", {}, d.surfaces.sort((a, b) => rank(b.risk) - rank(a.risk)).map((s) => h("tr", {},
-        h("td", {}, h("span", { style: { display: "inline-flex", gap: "8px", alignItems: "center" } }, eco(s.ecosystem), h("span", { class: "cell-t" }, h("b", { text: s.label }), h("span", { class: "mono", text: s.source })))),
-        h("td", { text: s.repo || "machine" }), h("td", {}, sevChip(s.risk)),
-        h("td", {}, s.approved === "yes" ? h("span", { class: "chip good plain", text: "approved" }) : s.approved === "no" ? h("span", { class: "chip bad plain", text: "drifted" }) : h("span", { class: "faint", text: "—" })),
-        h("td", { text: rel(s.updated_at), title: full(s.updated_at) })))));
+    const surfaces = smartTable(`msurf:${m.id}`, [
+      { id: "surface", label: "Surface", value: (x) => x.label, cell: (x) => h("span", { class: "inline" }, eco(x.ecosystem), h("span", { class: "cell-t" }, h("b", { text: x.label }), h("span", { class: "mono", text: x.source }))) },
+      { id: "where", label: "Where", value: (x) => x.repo || "machine", cell: (x) => x.repo || "machine" },
+      { id: "risk", label: "Broadest grant", value: (x) => rank(x.risk), desc: true, cell: (x) => sevChip(x.risk) },
+      { id: "baseline", label: "Repo baseline", value: (x) => ({ no: 0, yes: 1 })[x.approved] ?? 2,
+        cell: (x) => x.approved === "yes" ? h("span", { class: "chip good plain", text: "approved" }) : x.approved === "no" ? h("span", { class: "chip bad plain", text: "drifted" }) : h("span", { class: "faint", text: "—" }) },
+      { id: "since", label: "Since", value: (x) => x.updated_at, desc: true, cell: (x) => h("span", { text: rel(x.updated_at), title: full(x.updated_at) }) },
+    ], d.surfaces, {
+      search: (x) => [x.label, x.source, x.repo, x.ecosystem].join(" "), placeholder: "Search this machine's configuration…", noun: "surface", sort: ["risk", -1],
+      facets: [
+        { id: "eco", label: "Ecosystem", all: "All", get: (x) => x.ecosystem, options: (rows) => [...new Set(rows.map((x) => x.ecosystem))].sort().map((e) => ({ value: e, label: e, badge: eco(e) })) },
+        { id: "where", label: "Where", all: "Anywhere", get: (x) => (x.repo ? "repo" : "machine"), options: [{ value: "repo", label: "Repositories" }, { value: "machine", label: "Machine config" }] },
+        { id: "baseline", label: "Baseline", all: "Any", get: (x) => x.approved || "none", options: [{ value: "no", label: "Drifted" }, { value: "yes", label: "Approved" }, { value: "none", label: "No baseline" }] },
+      ],
+    });
     return [head(m.hostname || m.id, `${m.identity || ""} · ${m.os || ""} · last report ${rel(m.last_seen)}${seesAll() && m.owner_email ? ` · owner ${m.owner_email}` : ""}`,
       h("button", { class: "btn", type: "button", onclick: () => { hs.f.machine = m.id; hs.f.days = 0; go("timeline"); } }, icon("timeline", "i sm"), "This machine's timeline")),
       h("section", { class: "grid kpis" }, kpi("Surfaces now", d.surfaces.length, "agent config items", "accent", "overview", () => {}), kpi("Broad grants", risky.length, "critical or high on their own", risky.length ? "crit" : "good", "critical", () => {}),
@@ -2264,7 +2505,7 @@ const HubApp = (() => {
       h("div", { style: { height: "16px" } }),
       h("section", { class: "grid three" }, card("Recent changes", ev.items.length ? timelineRows(ev.items) : empty("No changes", "Nothing reported yet.")),
         card("Recent denials", den.length ? den.slice(0, 15).map(denialRow) : empty("No denials", "No tool calls stopped on this machine."))),
-      h("div", { style: { height: "16px" } }), h("div", { class: "card", style: { overflow: "auto" } }, h("div", { class: "card-h", text: "Agent configuration on this machine now" }), h("div", { class: "card-b" }, surfaces))];
+      h("div", { style: { height: "16px" } }), h("div", { class: "card" }, h("div", { class: "card-h", text: "Agent configuration on this machine now" }), h("div", { class: "card-b" }, surfaces))];
   }
 
   // ---------------------------------------------------------------- denials & decisions
@@ -2337,9 +2578,9 @@ const HubApp = (() => {
       });
       return b;
     };
-    const statusOf = (a) => a.disabled_at ? h("span", { class: "chip neutral plain", text: "Disabled" })
-      : a.locked_until && new Date(a.locked_until) > new Date() ? h("span", { class: "chip bad plain", text: "Locked" })
-      : a.must_change ? h("span", { class: "chip medium plain", text: "Must set password" }) : h("span", { class: "chip good plain", text: "Active" });
+    const statusKey = (a) => a.disabled_at ? "disabled" : a.locked_until && new Date(a.locked_until) > new Date() ? "locked" : a.must_change ? "pending" : "active";
+    const STATUS = { active: ["good", "Active"], pending: ["medium", "Must set password"], locked: ["bad", "Locked"], disabled: ["neutral", "Disabled"] };
+    const statusOf = (a) => { const [cls, text] = STATUS[statusKey(a)]; return h("span", { class: `chip ${cls} plain`, text }); };
     const groupSelect = (a) => {
       if (a.group === "owner" && !owner) return h("span", { class: "chip accent plain", text: "Owner" });  // admins can't change owners
       const sel = h("select", { class: "select", "aria-label": `Group of ${a.username}` }, grantable.map((g) => h("option", { value: g, text: GROUP_NAME[g] })));
@@ -2351,14 +2592,25 @@ const HubApp = (() => {
       return sel;
     };
     const alertRow = (el, msg) => { const n = h("div", { class: "error", text: msg }); el.after(n); setTimeout(() => n.remove(), 4000); };
-    const accountsTable = accounts.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Person", "Group", "Status", "Last sign-in", ""].map((x) => h("th", { text: x })))),
-      h("tbody", {}, accounts.map((a) => h("tr", {},
-        h("td", {}, h("span", { style: { display: "inline-flex", gap: "10px", alignItems: "center" } }, avatar(a.name, ""), h("span", { class: "cell-t" }, h("b", { text: a.name }), h("span", { text: a.username })))),
-        h("td", {}, groupSelect(a)), h("td", {}, statusOf(a)), h("td", { text: a.last_login ? rel(a.last_login) : "never", title: a.last_login ? full(a.last_login) : "" }),
-        h("td", { style: { textAlign: "right", whiteSpace: "nowrap" } }, a.group === "owner" && !owner ? h("span", { class: "faint", text: "Owners manage owners" }) : [
-          confirmBtn("Reset password", "key", async () => { hs.created = { kind: "account", ...(await api(`/api/v1/admin/accounts/${encodeURIComponent(a.username)}/reset`, {})), name: a.name }; hs.cache = {}; render(); }), " ",
-          a.username === hs.username ? h("span", { class: "faint", text: "You" }) : confirmBtn(a.disabled_at ? "Enable" : "Disable", a.disabled_at ? "check" : "x", async () => { await api(`/api/v1/admin/accounts/${encodeURIComponent(a.username)}/disable`, { disabled: !a.disabled_at }); hs.cache = {}; render(); }, !a.disabled_at)])))))
-      : empty("No accounts yet", "Add the first person above, or run agentdrift-fleet hub account create.");
+    const actions = (a) => a.group === "owner" && !owner ? h("span", { class: "faint", text: "Owners manage owners" }) : h("span", { class: "row-actions" },
+      confirmBtn("Reset password", "key", async () => { hs.created = { kind: "account", ...(await api(`/api/v1/admin/accounts/${encodeURIComponent(a.username)}/reset`, {})), name: a.name }; hs.cache = {}; render(); }),
+      a.username === hs.username ? h("span", { class: "chip accent plain", text: "You" }) : confirmBtn(a.disabled_at ? "Enable" : "Disable", a.disabled_at ? "check" : "x",
+        async () => { await api(`/api/v1/admin/accounts/${encodeURIComponent(a.username)}/disable`, { disabled: !a.disabled_at }); hs.cache = {}; render(); }, !a.disabled_at));
+    const GROUP_RANK = { owner: 0, admin: 1, user: 2 }, STATUS_RANK = { locked: 0, pending: 1, active: 2, disabled: 3 };
+    const accountsTable = accounts.length ? smartTable("people", [
+      { id: "person", label: "Person", value: (a) => a.name, cell: (a) => h("span", { class: "inline" }, avatar(a.name, ""), h("span", { class: "cell-t" }, h("b", { text: a.name }), h("span", { text: a.username }))) },
+      { id: "group", label: "Group", value: (a) => GROUP_RANK[a.group], cell: groupSelect },
+      { id: "status", label: "Status", value: (a) => STATUS_RANK[statusKey(a)], cell: statusOf },
+      { id: "last", label: "Last sign-in", value: (a) => a.last_login, desc: true, cell: (a) => h("span", { text: a.last_login ? rel(a.last_login) : "never", title: a.last_login ? full(a.last_login) : "" }) },
+      { id: "since", label: "Added", value: (a) => a.created_at, desc: true, cell: (a) => h("span", { class: "faint", text: rel(a.created_at), title: full(a.created_at) }) },
+      { id: "actions", label: "", cell: actions, cls: "t-right" },
+    ], accounts, {
+      search: (a) => `${a.name} ${a.username}`, placeholder: "Search name or email…", noun: "person", nouns: "people", sort: ["group", 1],
+      facets: [
+        { id: "group", label: "Group", all: "Everyone", get: (a) => a.group, options: [{ value: "owner", label: "Owners" }, { value: "admin", label: "Admins" }, { value: "user", label: "Users" }] },
+        { id: "status", label: "Status", all: "Any", get: statusKey, options: Object.entries(STATUS).map(([value, [, label]]) => ({ value, label })) },
+      ],
+    }) : empty("No accounts yet", "Add the first person above, or run agentdrift-fleet hub account create.");
     // machines report with tokens (no people involved)
     const mname = field("Machine name, e.g. LAPTOP-123"), mowner = field("Owner's email (who sees this machine)", "email");
     const merr = h("div", { class: "error", role: "alert" });
@@ -2369,19 +2621,33 @@ const HubApp = (() => {
     });
     const revoke = (t) => t.revoked_at ? h("span", { class: "chip neutral plain", text: `revoked ${rel(t.revoked_at)}` })
       : confirmBtn("Revoke", "x", async () => { await api(`/api/v1/admin/tokens/${encodeURIComponent(t.id)}/revoke`, {}); hs.cache = {}; render(); }, true);
-    const workerTable = workers.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Machine token", "Owner", "Bound to", "Last report", ""].map((x) => h("th", { text: x })))),
-      h("tbody", {}, workers.map((t) => h("tr", {}, h("td", { class: "cell-t" }, h("b", { text: t.name }), h("span", { class: "mono", text: t.id })), h("td", { text: t.owner_email || "no owner" }),
-        h("td", { text: t.hostname || (t.machine_id ? t.machine_id : "not used yet") }), h("td", { text: t.last_seen ? rel(t.last_seen) : "—" }), h("td", { style: { textAlign: "right" } }, revoke(t))))))
-      : empty("No machine tokens", "Create one per machine; the worker reports with it.");
+    const workerTable = workers.length ? smartTable("tokens", [
+      { id: "name", label: "Machine token", value: (t) => t.name, cell: (t) => h("div", { class: "cell-t" }, h("b", { text: t.name }), h("span", { class: "mono", text: t.id })) },
+      { id: "owner", label: "Owner", value: (t) => t.owner_email, cell: (t) => t.owner_email || h("span", { class: "faint", text: "no owner" }) },
+      { id: "bound", label: "Bound to", value: (t) => t.hostname || t.machine_id, cell: (t) => t.hostname || t.machine_id || h("span", { class: "faint", text: "not used yet" }) },
+      { id: "seen", label: "Last report", value: (t) => t.last_seen, desc: true, cell: (t) => h("span", { text: t.last_seen ? rel(t.last_seen) : "—", title: t.last_seen ? full(t.last_seen) : "" }) },
+      { id: "actions", label: "", cell: revoke, cls: "t-right" },
+    ], workers, {
+      search: (t) => [t.name, t.id, t.owner_email, t.hostname].join(" "), placeholder: "Search machine, owner…", noun: "token", sort: ["seen", -1],
+      facets: [{ id: "state", label: "Token", all: "All", get: (t) => (t.revoked_at ? "revoked" : t.machine_id ? "active" : "unused"),
+        options: [{ value: "active", label: "In use" }, { value: "unused", label: "Not used yet" }, { value: "revoked", label: "Revoked" }] }],
+    }) : empty("No machine tokens", "Create one per machine; the worker reports with it.");
     const machinesCard = card("Machines", h("div", { style: { display: "grid", gap: "12px" } },
       h("div", { class: "form-row" }, h("div", { class: "input" }, mname), h("div", { class: "input" }, mowner), madd), merr,
       hs.created && hs.created.kind === "token" ? reveal(hs.created) : null, workerTable));
-    const ownerRows = d.machines.map((m) => {
+    const ownerCell = (m) => {
       const input = h("input", { type: "email", value: m.owner_email || "", placeholder: "owner@company.com", "aria-label": `Owner of ${m.hostname}` });
       const save = h("button", { class: "btn sm", type: "button", onclick: async () => { await api(`/api/v1/admin/machines/${encodeURIComponent(m.id)}/owner`, { email: input.value }); hs.cache = {}; render(); } }, icon("check", "i xs"), "Save");
-      return h("tr", {}, h("td", { class: "cell-t" }, h("b", { text: m.hostname || m.id }), h("span", { text: m.identity || "" })),
-        h("td", { style: { minWidth: "280px" } }, h("div", { style: { display: "flex", gap: "8px" } }, h("div", { class: "input" }, input), save)), h("td", { text: rel(m.last_seen) }));
-    });
+      return h("div", { style: { display: "flex", gap: "8px", minWidth: "280px" } }, h("div", { class: "input", style: { flex: "1" } }, input), save);
+    };
+    const ownersTable = d.machines.length ? smartTable("owners", [
+      { id: "machine", label: "Machine", value: (m) => m.hostname || m.id, cell: (m) => h("div", { class: "cell-t" }, h("b", { text: m.hostname || m.id }), h("span", { text: m.identity || "" })) },
+      { id: "owner", label: "Owner (sees it on the hub)", value: (m) => m.owner_email, cell: ownerCell },
+      { id: "seen", label: "Last report", value: (m) => m.last_seen, desc: true, cell: (m) => h("span", { text: rel(m.last_seen), title: full(m.last_seen) }) },
+    ], d.machines, {
+      search: (m) => [m.hostname, m.id, m.identity, m.owner_email].join(" "), placeholder: "Search machine or owner…", noun: "machine", sort: ["machine", 1],
+      facets: [{ id: "owned", label: "Owner", all: "Any", get: (m) => (m.owner_email ? "set" : "none"), options: [{ value: "set", label: "Has an owner" }, { value: "none", label: "No owner" }] }],
+    }) : empty("No machines yet", "Machines appear after their first report.");
     const orgCard = owner ? (() => {
       const nm = h("input", { type: "text", value: d.org && d.org.name || "", "aria-label": "Organisation name" });
       const oerr = h("div", { class: "error", role: "alert" });
@@ -2396,7 +2662,7 @@ const HubApp = (() => {
         h("table", { class: "data" }, h("tbody", {}, legacy.map((t) => h("tr", {}, h("td", { class: "cell-t" }, h("b", { text: t.name }), h("span", { text: t.owner_email || "" })),
           h("td", {}, h("span", { class: "chip neutral plain", text: t.role })), h("td", { style: { textAlign: "right" } }, revoke(t)))))))), h("div", { style: { height: "16px" } })] : null,
       machinesCard, h("div", { style: { height: "16px" } }),
-      card("Machines' owners", d.machines.length ? h("table", { class: "data" }, h("thead", {}, h("tr", {}, ["Machine", "Owner (sees it on the hub)", "Last report"].map((x) => h("th", { text: x })))), h("tbody", {}, ownerRows)) : empty("No machines yet", "Machines appear after their first report."))];
+      card("Machines' owners", ownersTable)];
   }
   function revealPassword(a) {
     const box = h("code", { class: "preview", text: a.password });
@@ -2457,14 +2723,13 @@ function setTheme(t) {
 try { const saved = localStorage.getItem("agentdrift-theme"); if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved; } catch (_) {}
 $("rescan").addEventListener("click", () => (MODE === "hub" ? HubApp.reload() : load()));
 $("cmdk").addEventListener("click", openPalette);
-$("keys-btn").addEventListener("click", openKeys);
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) { e.preventDefault(); $("palette").open ? $("palette").close() : openPalette(); return; }
   if ($("palette").open || $("keys").open) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^[1-9]$/.test(e.key) && PAGES[Number(e.key) - 1]) { go(PAGES[Number(e.key) - 1].id); e.preventDefault(); }
-  else if (e.key === "/") { const q = $("q") || $("dq"); if (q) { q.focus(); e.preventDefault(); } }
+  else if (e.key === "/") { const q = $("q") || $("dq") || document.querySelector(".ttools input[type=search]"); if (q) { q.focus(); e.preventDefault(); } }
   else if (e.key === "r" || e.key === "R") (MODE === "hub" ? HubApp.reload() : load());
   else if (e.key === "t" || e.key === "T") setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
   else if (e.key === "?") openKeys();
@@ -2535,26 +2800,62 @@ async function showSignIn(message = "") {
     user.focus();
     return;
   }
-  // Not connected to a hub yet: use it on this machine alone, or an admin connects it.
+  // Not connected to a hub yet: use it on this machine alone, or an owner/admin connects it (or creates the organisation).
   const me = s.local || {}, name = me.name || me.account || "this machine's user";
   const solo = h("button", { class: "btn primary", type: "button" }, "Continue", icon("arrow", "i sm arrow"));
   solo.addEventListener("click", async () => { busy(solo, true); const r = await signIn({ kind: "local" }); if (!r.ok) { err.textContent = r.error; busy(solo, false); } });
-  const hubUrl = h("input", { type: "url", placeholder: "https://agentdrift.example.com", "aria-label": "Hub address", autocapitalize: "none", spellcheck: "false" });
-  const connect = h("button", { class: "btn wide", type: "button" }, icon("globe", "i sm"), "Connect this app to the hub");
-  const doConnect = async () => { err.textContent = ""; busy(connect, true); const r = await signIn({ kind: "setup", hub_url: hubUrl.value, username: user.value, password: pw.input.value }); if (!r.ok) { err.textContent = r.error; busy(connect, false); } };
-  connect.addEventListener("click", doConnect);
-  pw.input.addEventListener("keydown", (e) => { if (e.key === "Enter") doConnect(); });
+  const f = (ph, type = "text", ac = "off", label = ph) => h("input", { type, placeholder: ph, "aria-label": label, autocomplete: ac, autocapitalize: "none", spellcheck: "false" });
+  const hubUrl = f("https://agentdrift.example.com", "url", "url", "Hub address");
+  hubUrl.value = SETUP.hub || "";
+  const mode = SETUP.mode || "connect";
+  let form;
+  if (mode === "connect") {
+    const connect = h("button", { class: "btn wide", type: "button" }, icon("globe", "i sm"), "Connect this app to the hub");
+    const doConnect = async () => {
+      err.textContent = ""; busy(connect, true);
+      const { ok, data } = await api("/api/signin", { kind: "setup", hub_url: hubUrl.value, username: user.value, password: pw.input.value });
+      if (ok) { if (data.change_password) return newPasswordSheet(data.who, (n, c) => signIn({ kind: "new_password", new: n, confirm: c })); location.hash = "#/overview"; location.reload(); return; }
+      if (data.no_org) { SETUP.mode = "create"; SETUP.hub = hubUrl.value; SETUP.note = data.error; return showSignIn(); }
+      err.textContent = data.error || "Could not connect"; busy(connect, false);
+    };
+    connect.addEventListener("click", doConnect);
+    pw.input.addEventListener("keydown", (e) => { if (e.key === "Enter") doConnect(); });
+    form = [h("label", { class: "lbl", text: "Hub address" }), hubUrl, h("label", { class: "lbl", text: "Your email" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
+      h("div", { style: { height: "12px" } }), err, connect];
+  } else {
+    const code = f("Setup code, e.g. 1A2B-3C4D-5E6F", "text", "off", "Setup code"), org = f("Organisation name"), full = f("Your full name", "text", "name");
+    const mail = f("you@company.com", "email", "username", "Work email");
+    const a = passwordField("Password", "new-password", "New password"), b2 = passwordField("Password again", "new-password", "Repeat the password");
+    const create = h("button", { class: "btn primary wide", type: "button" }, icon("sparkles", "i sm"), "Create organisation");
+    create.addEventListener("click", async () => {
+      err.textContent = ""; busy(create, true);
+      const { ok, data } = await api("/api/signin", { kind: "create_org", hub_url: hubUrl.value, code: code.value, org: org.value, name: full.value, email: mail.value, password: a.input.value, confirm: b2.input.value });
+      if (ok) { location.hash = "#/people"; location.reload(); return; }
+      err.textContent = data.error || "Could not create the organisation"; busy(create, false);
+    });
+    form = [SETUP.note ? h("div", { class: "notice", style: { marginTop: "10px" } }, icon("info", "i sm"), h("div", { text: SETUP.note })) : null,
+      h("label", { class: "lbl", text: "Hub address" }), hubUrl,
+      h("label", { class: "lbl", text: "Setup code (printed on the hub's console)" }), code, h("label", { class: "lbl", text: "Organisation" }), org,
+      h("div", { class: "form-row two" }, h("div", {}, h("label", { class: "lbl", text: "Your name" }), full), h("div", {}, h("label", { class: "lbl", text: "Work email (you sign in with it)" }), mail)),
+      h("div", { class: "form-row two" }, h("div", {}, h("label", { class: "lbl", text: "Password" }), a.el), h("div", {}, h("label", { class: "lbl", text: "Again" }), b2.el)),
+      h("div", { style: { height: "12px" } }), err, create];
+  }
+  const modes = seg([{ value: "connect", label: "Join an organisation", icon: "globe" }, { value: "create", label: "Create an organisation", icon: "sparkles" }], mode,
+    (v) => { SETUP.mode = v; SETUP.hub = hubUrl.value; SETUP.note = ""; showSignIn(); }, { label: "Setup" });
   signinShell(h("h2", { text: "Welcome" }),
-    h("p", {}, "This app is not connected to your organisation's hub yet. Until an admin connects it, it works on this machine alone."),
+    h("p", {}, "This app is not connected to your organisation yet. Until it is, it works on this machine alone."),
     h("div", { class: "signin-choice glow" }, AVATAR_(name, "lg"),
-      h("div", { class: "t" }, h("b", { text: `Use on this machine as ${name}` }), h("span", { text: "No sign-in needed until a hub is connected" })), solo),
-    h("div", { class: "or", text: "admin setup" }),
-    h("div", { class: "role-h" }, icon("shieldok", "i sm"), "Connect to your organisation's hub"),
-    h("div", { class: "muted", style: { fontSize: "12.5px", marginTop: "2px" }, text: "Owners and admins only. Afterwards everyone on this machine signs in with their email and password, and only owners and admins can change the hub." }),
-    h("label", { class: "lbl", text: "Hub address" }), hubUrl, h("label", { class: "lbl", text: "Your email" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
-    h("div", { style: { height: "12px" } }), err, connect);
-  solo.focus();
+      h("div", { class: "t" }, h("b", { text: `Use on this machine as ${name}` }), h("span", { text: "No sign-in needed until an organisation is connected" })), solo),
+    h("div", { class: "or", text: "or set it up" }),
+    modes,
+    h("div", { class: "muted", style: { fontSize: "12.5px", marginTop: "8px" },
+      text: mode === "connect" ? "For owners and admins of an existing organisation. Afterwards everyone on this machine signs in with their email and password."
+        : "For a new hub. You become the organisation's first owner, then add admins and users on People & access." }),
+    ...form);
+  requestAnimationFrame(() => placeThumbs($("login")));
+  (mode === "connect" ? solo : hubUrl.value ? $("login").querySelector("input[aria-label='Setup code']") : hubUrl).focus();
 }
+const SETUP = { mode: "connect", hub: "", note: "" };
 async function signOut() {
   await api("/api/signout", {});
   location.hash = ""; location.reload();
