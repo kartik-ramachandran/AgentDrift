@@ -74,7 +74,7 @@ def test_sign_in_screen_shows_the_org_and_never_asks_for_a_hub(apps):
     assert s["signed_in"] is False and s["standalone"] is False and s["org"] == "Acme"
     assert s["hub"] == apps["hub_url"].removeprefix("http://")       # shown, read-only
     assert call("POST", "/api/signin", {"kind": "local"})[0] == 403   # connected: everyone signs in
-    assert call("POST", "/api/signin", {"kind": "password", "username": "olive@example.com", "password": "nope"}) == (401, {"error": "Wrong username or password."})
+    assert call("POST", "/api/signin", {"kind": "password", "username": "olive@example.com", "password": "nope"}) == (401, {"error": "Wrong email or password."})
 
 
 def test_owner_gets_the_fleet_people_and_settings(apps):

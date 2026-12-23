@@ -61,7 +61,7 @@ MANAGERS = ("owner", "admin")
 MIN_PASSWORD = 12
 MAX_FAILED, LOCK_MINUTES = 5, 15
 EMAIL = re.compile(r"^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$")
-WRONG = "Wrong username or password."
+WRONG = "Wrong email or password."
 
 
 # --- accounts: username + password; the group is the role ----------------------------------------------
