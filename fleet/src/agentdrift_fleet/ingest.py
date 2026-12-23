@@ -55,17 +55,22 @@ def ingest(store: Store, token: dict[str, Any], report: dict[str, Any], size: in
     surfaces_seen = 0
 
     with store.tx(write=True) as cx:
+        # A machine reports to one organisation: a token from another one cannot take it over.
+        known = cx.one("SELECT org_id FROM machines WHERE id = %s", (mid,))
+        if known and (known["org_id"] or None) != (token.get("org_id") or None):
+            raise IngestError(403, "this machine reports to another organisation")
         if not token.get("machine_id"):
             cx.exec("UPDATE tokens SET machine_id = %s WHERE id = %s", (mid, token["id"]))
         # The owner comes from the token an admin issued, never from the report: a machine cannot claim
         # to belong to someone else. An admin can reassign it later; reports do not overwrite that.
         owner = (token.get("owner_email") or "").strip().lower() or None
         cx.exec(
-            "INSERT INTO machines (id, hostname, os, identity, version, first_seen, last_seen, last_collected, owner_email) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (id) DO UPDATE SET hostname = excluded.hostname, "
+            "INSERT INTO machines (id, hostname, os, identity, version, first_seen, last_seen, last_collected, owner_email, org_id) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (id) DO UPDATE SET hostname = excluded.hostname, "
             "os = excluded.os, identity = excluded.identity, version = excluded.version, last_seen = excluded.last_seen, "
             "last_collected = excluded.last_collected, owner_email = COALESCE(machines.owner_email, excluded.owner_email)",
-            (mid, machine.get("hostname"), machine.get("os"), machine.get("identity"), machine.get("version"), received, received, collected, owner),
+            (mid, machine.get("hostname"), machine.get("os"), machine.get("identity"), machine.get("version"), received, received, collected, owner,
+             token.get("org_id")),
         )
         for scope in report.get("scopes") or []:
             n_events, n_surfaces, scope_missing = _ingest_scope(store, cx, mid, scope, collected, received)

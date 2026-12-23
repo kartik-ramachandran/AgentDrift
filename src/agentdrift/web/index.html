@@ -705,6 +705,13 @@ td.t-right { text-align: right; white-space: nowrap; }
 @media (max-width: 760px) { .brief-row, .drafts { grid-template-columns: 1fr; gap: 6px; } }
 
 
+
+.auth-tabs { margin: 4px 0 14px; }
+.auth-tabs .seg { width: 100%; } .auth-tabs .seg button { flex: 1; justify-content: center; }
+.alt-line { margin-top: 14px; text-align: center; color: var(--muted); font-size: 13px; }
+.alt-line .link { font-weight: 700; }
+.perks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+.perks span { display: inline-flex; gap: 6px; align-items: center; } .perks svg { color: var(--good-ink); }
 /* sign-in fields */
 .pw { position: relative; }
 .pw input { padding-right: 46px !important; }
@@ -2197,53 +2204,47 @@ const HubApp = (() => {
   async function get(path) { return (hs.cache[path] ||= await api(path)); }
 
   // ---------------------------------------------------------------- sign in (personal token, or SSO via the proxy)
-  function setupOrg() {
-    const f = (ph, type = "text", ac = "off") => h("input", { type, placeholder: ph, "aria-label": ph, autocomplete: ac, autocapitalize: "none", spellcheck: "false" });
-    const code = f("Setup code, e.g. 1A2B-3C4D-5E6F"), org = f("Organisation name"), name = f("Your full name", "text", "name"), mail = f("Work email", "email", "username");
-    const a = passwordField("Password", "new-password", "Password"), b = passwordField("Password again", "new-password", "Repeat the password");
-    const err = h("div", { class: "error", role: "alert" });
-    const btn = h("button", { class: "btn primary wide", type: "button" }, "Create organisation", icon("arrow", "i sm arrow"));
-    btn.addEventListener("click", async () => {
-      err.textContent = ""; busy(btn, true);
-      try {
-        await api("/auth/setup", { code: code.value, org: org.value, name: name.value, email: mail.value, password: a.input.value, confirm: b.input.value });
-        hs.cache = {}; leaveSignin(); location.hash = "#/people"; ENTER = true; boot();
-      } catch (e) { err.textContent = e.message; busy(btn, false); }
-    });
-    signinShell(h("h2", { text: "Create your organisation" }),
-      h("p", {}, "This hub is new. You become its first owner: you can add admins and users, and other owners. The setup code is printed on the hub's console when it starts."),
-      h("label", { class: "lbl", text: "Setup code" }), code, h("label", { class: "lbl", text: "Organisation" }), org,
-      h("div", { class: "form-row two" }, h("div", {}, h("label", { class: "lbl", text: "Your name" }), name), h("div", {}, h("label", { class: "lbl", text: "Work email (you sign in with it)" }), mail)),
-      h("div", { class: "form-row two" }, h("div", {}, h("label", { class: "lbl", text: "Password" }), a.el), h("div", {}, h("label", { class: "lbl", text: "Again" }), b.el)),
-      h("div", { style: { height: "12px" } }), err, btn);
-    code.focus();
-  }
   async function login(error = "") {
     let org = null;
     try { org = await (await fetch("/api/v1/org", { credentials: "same-origin" })).json(); } catch (_) { org = null; }
-    if (org && !org.exists) return setupOrg();
+    const signup = !org || org.signup !== false;
+    const mode = !signup ? "signin" : org && !org.exists ? "create" : (SIGNIN.mode || "signin");
+    const done = (hash) => { hs.cache = {}; leaveSignin(); location.hash = hash; ENTER = true; boot(); };
+    const tabs = authTabs(mode, (v) => { SIGNIN.mode = v; login(); }, { signup });
+    if (mode === "create") {
+      const form = createOrgForm({ submit: async (body) => {
+        if (body.password !== body.confirm) return { ok: false, error: "The two passwords are not the same." };
+        try { await api("/auth/signup", body); done("#/people"); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+      } });
+      signinShell(h("h2", { text: "Create an organisation" }), tabs,
+        h("p", {}, org && !org.exists ? "This hub is new. Create the first organisation: you become its owner." : "Start your own organisation. You become its owner, then add admins and users."),
+        ...form.nodes);
+      requestAnimationFrame(() => placeThumbs($("login")));
+      return form.focus();
+    }
     const user = h("input", { type: "email", placeholder: "you@company.com", autocomplete: "username", "aria-label": "Email", autocapitalize: "none", spellcheck: "false" });
     const pw = passwordField("Password", "current-password", "Password");
     const err = h("div", { class: "error", role: "alert", text: error });
-    const done = () => { hs.cache = {}; leaveSignin(); location.hash = "#/overview"; ENTER = true; boot(); };
     const btn = h("button", { class: "btn primary wide", type: "button" }, "Sign in", icon("arrow", "i sm arrow"));
     const submit = async () => {
       err.textContent = ""; busy(btn, true);
       try {
         const me = await api("/auth/login", { email: user.value.trim(), password: pw.input.value });
-        if (!me.must_change) return done();
+        if (!me.must_change) return done("#/overview");
         newPasswordSheet(me.who, async (n, c) => {
           if (n !== c) return { ok: false, error: "The two passwords are not the same." };
-          try { await api("/auth/password", { new: n }); done(); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+          try { await api("/auth/password", { new: n }); done("#/overview"); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
         });
       } catch (e) { err.textContent = e.message; busy(btn, false); pw.input.select(); }
     };
     btn.addEventListener("click", submit);
     [user, pw.input].forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); }));
-    signinShell(h("h2", { text: org && org.name ? `Sign in to ${org.name}` : "Sign in to the hub" }),
-      h("p", {}, "Use your work email and the password from your admin. Users see the machines they own; admins and owners see the whole fleet."),
+    signinShell(h("h2", { text: "Sign in" }), tabs,
+      h("p", {}, "Use your work email and password. Users see the machines they own; admins and owners see their organisation's fleet."),
       h("label", { class: "lbl", text: "Email" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
-      h("div", { style: { height: "12px" } }), err, btn);
+      h("div", { style: { height: "12px" } }), err, btn,
+      signup ? h("div", { class: "alt-line" }, "New here? ", h("button", { class: "link", type: "button", onclick: () => { SIGNIN.mode = "create"; login(); } }, "Create an organisation")) : null);
+    requestAnimationFrame(() => placeThumbs($("login")));
     user.focus();
   }
 
@@ -2252,11 +2253,11 @@ const HubApp = (() => {
     const on = (id) => ui.route.page === id || (id === "timeline" && ui.route.page === "event") || (id === "machines" && ui.route.page === "machine");
     const SHORT = { denials: "Denials", people: "People" };
     navLinks(PAGES.map((pg) => ({ id: pg.id, label: pg.label, short: SHORT[pg.id], key: pg.key, current: on(pg.id) })));
-    KICKER = `Fleet hub · ${HUB_URL ? new URL(HUB_URL).host : location.host}`;
+    KICKER = `${hs.org || "Fleet hub"} · ${HUB_URL ? new URL(HUB_URL).host : location.host}`;
     setScanned(manages() ? `· ${(ROLE_LABEL[hs.role] || hs.role).toLowerCase()}` : seesAll() ? "· read-only audit" : "· your machines");
     $("me").replaceChildren(userMenu({
       name: hs.me || "?", email: hs.username || hs.email, line: [icon("shieldok", "i xs"), ROLE_LABEL[hs.role] || hs.role], cls: `role-${hs.role}`,
-      facts: [["Organisation hub", HUB_URL ? new URL(HUB_URL).host : location.host]],
+      facts: [...(hs.org ? [["Organisation", hs.org]] : []), ["Hub", HUB_URL ? new URL(HUB_URL).host : location.host]],
       items: [
         ...(manages() ? [{ icon: "people", label: "People & access", run: () => go("people") }, { icon: "adminlog", label: "Admin log", run: () => go("adminlog") }] : []),
         ...(manages() && HOST === "local" ? [{ icon: "settings", label: "Settings", run: () => go("settings") }] : []),
@@ -2286,7 +2287,7 @@ const HubApp = (() => {
     const me = await api("/api/v1/me").catch(() => ({}));
     if (!me.who) return login();
     if (me.must_change && HOST === "hub") return login();
-    hs.me = me.who; hs.role = me.role || "user"; hs.email = me.email; hs.username = me.username;
+    hs.me = me.who; hs.role = me.role || "user"; hs.email = me.email; hs.username = me.username; hs.org = me.org && me.org.name;
     PAGES = pagesFor(hs.role);
     leaveSignin();
     parseRoute(); render();
@@ -2776,86 +2777,115 @@ function newPasswordSheet(who, submit) {
     h("div", { style: { height: "12px" } }), err, btn);
   a.input.focus();
 }
+/** "Create an organisation": the form, used on every sign-in screen. submit(body) -> { ok, error }. */
+function createOrgForm({ hub = false, hubValue = "", note = "", submit }) {
+  const f = (ph, type = "text", ac = "off", label = ph) => h("input", { type, placeholder: ph, "aria-label": label, autocomplete: ac, autocapitalize: "none", spellcheck: "false" });
+  const hubUrl = hub ? f("https://agentdrift.example.com", "url", "url", "Hub address") : null;
+  if (hubUrl) hubUrl.value = hubValue;
+  const org = f("Acme Ltd", "text", "organization", "Organisation name"), full = f("Your full name", "text", "name"), mail = f("you@company.com", "email", "username", "Work email");
+  const a = passwordField("Password", "new-password", "New password"), b2 = passwordField("Password again", "new-password", "Repeat the password");
+  const meter = h("div", { class: "pw-meter" }, h("i"));
+  a.input.addEventListener("input", () => { const v = a.input.value; meter.dataset.score = String(v ? Math.min(4, (v.length >= 12) + (v.length >= 16) + (/[A-Z]/.test(v) && /[a-z]/.test(v)) + (/[^A-Za-z0-9]/.test(v) || /\d/.test(v))) : 0); });
+  const err = h("div", { class: "error", role: "alert" });
+  const btn = h("button", { class: "btn primary wide", type: "button" }, icon("sparkles", "i sm"), "Create organisation", icon("arrow", "i sm arrow"));
+  const go_ = async () => {
+    err.textContent = ""; busy(btn, true);
+    const r = await submit({ hub_url: hubUrl ? hubUrl.value : undefined, org: org.value, name: full.value, email: mail.value, password: a.input.value, confirm: b2.input.value });
+    if (!r.ok) { err.textContent = r.error; busy(btn, false); }
+  };
+  btn.addEventListener("click", go_);
+  b2.input.addEventListener("keydown", (e) => { if (e.key === "Enter") go_(); });
+  return {
+    focus: () => (hubUrl && !hubUrl.value ? hubUrl : org).focus(),
+    nodes: [note ? h("div", { class: "notice", style: { marginTop: "6px" } }, icon("info", "i sm"), h("div", { text: note })) : null,
+      hubUrl ? [h("label", { class: "lbl", text: "Hub address" }), hubUrl] : null,
+      h("label", { class: "lbl", text: "Organisation" }), org,
+      h("div", { class: "form-row two" }, h("div", {}, h("label", { class: "lbl", text: "Your name" }), full), h("div", {}, h("label", { class: "lbl", text: "Work email (you sign in with it)" }), mail)),
+      h("div", { class: "form-row two" }, h("div", {}, h("label", { class: "lbl", text: "Password" }), a.el, meter), h("div", {}, h("label", { class: "lbl", text: "Again" }), b2.el)),
+      h("div", { class: "perks" }, [["shieldok", "You become its owner"], ["people", "Add admins and users next"], ["lock", "Separate from every other organisation"]].map(([i, t]) => h("span", {}, icon(i, "i xs"), t))),
+      h("div", { style: { height: "6px" } }), err, btn],
+  };
+}
+/** Sign in, or create an organisation: two tabs on one sheet, like any sign-in page. */
+function authTabs(mode, onChange, { signup = true } = {}) {
+  if (!signup) return null;
+  return h("div", { class: "auth-tabs" }, seg([{ value: "signin", label: "Sign in", icon: "key" }, { value: "create", label: "Create an organisation", icon: "sparkles" }], mode, onChange, { size: "lg", label: "Sign in or create" }));
+}
+const SIGNIN = { mode: "signin", standalone: "use", hub: "", note: "" };
 async function showSignIn(message = "") {
   const { data: s } = await api("/api/session");
   const signIn = async (body) => {
     const { ok, data } = await api("/api/signin", body);
-    if (!ok) return { ok: false, error: data.error || "Sign-in failed" };
+    if (!ok) return { ok: false, error: data.error || "Sign-in failed", data };
     if (data.change_password) { newPasswordSheet(data.who, (n, c) => signIn({ kind: "new_password", new: n, confirm: c })); return { ok: true }; }
-    location.hash = "#/overview"; location.reload(); return { ok: true };
+    location.hash = body.kind === "signup" ? "#/people" : "#/overview"; location.reload(); return { ok: true };
   };
   if (s.pending) return newPasswordSheet(s.who, (n, c) => signIn({ kind: "new_password", new: n, confirm: c }));
   const err = h("div", { class: "error", role: "alert", text: message || "" });
   const user = h("input", { type: "email", placeholder: "you@company.com", autocomplete: "username", "aria-label": "Email", autocapitalize: "none", spellcheck: "false" });
   const pw = passwordField("Password", "current-password", "Password");
+  const rerender = () => showSignIn();
   if (!s.standalone) {
+    const mode = s.signup ? SIGNIN.mode : "signin";
+    const tabs = authTabs(mode, (v) => { SIGNIN.mode = v; rerender(); }, { signup: s.signup });
+    if (mode === "create") {
+      const form = createOrgForm({ submit: (body) => signIn({ kind: "signup", ...body }) });
+      signinShell(h("h2", { text: "Create an organisation" }), tabs,
+        h("p", {}, "Start your own organisation on this hub. You become its owner, then add the admins and users who should see your machines."), ...form.nodes, hubLine(s.hub));
+      requestAnimationFrame(() => placeThumbs($("login")));
+      return form.focus();
+    }
     const btn = h("button", { class: "btn primary wide", type: "button" }, "Sign in", icon("arrow", "i sm arrow"));
     const go_ = async () => { err.textContent = ""; busy(btn, true); const r = await signIn({ kind: "password", username: user.value, password: pw.input.value }); if (!r.ok) { err.textContent = r.error; busy(btn, false); pw.input.select(); } };
     btn.addEventListener("click", go_);
     [user, pw.input].forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter") go_(); }));
-    signinShell(h("h2", { text: s.org ? `Sign in to ${s.org}` : "Sign in" }),
-      h("p", {}, "Use your work email and the password from your agentdrift admin. Users review this machine's agent changes; admins and owners also see the fleet, the people and the settings."),
+    signinShell(h("h2", { text: s.org ? `Sign in to ${s.org}` : "Sign in" }), tabs,
+      h("p", {}, "Use your work email and password. Users review this machine's agent changes; admins and owners also see their organisation's fleet, people and settings."),
       h("label", { class: "lbl", text: "Email" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
-      h("div", { style: { height: "12px" } }), err, btn, hubLine(s.hub));
-    user.focus();
-    return;
+      h("div", { style: { height: "12px" } }), err, btn,
+      s.signup ? h("div", { class: "alt-line" }, "New here? ", h("button", { class: "link", type: "button", onclick: () => { SIGNIN.mode = "create"; rerender(); } }, "Create an organisation")) : null,
+      hubLine(s.hub));
+    requestAnimationFrame(() => placeThumbs($("login")));
+    return user.focus();
   }
-  // Not connected to a hub yet: use it on this machine alone, or an owner/admin connects it (or creates the organisation).
+  // Not connected to a hub yet: use it on this machine alone, join an organisation, or create one.
   const me = s.local || {}, name = me.name || me.account || "this machine's user";
-  const solo = h("button", { class: "btn primary", type: "button" }, "Continue", icon("arrow", "i sm arrow"));
-  solo.addEventListener("click", async () => { busy(solo, true); const r = await signIn({ kind: "local" }); if (!r.ok) { err.textContent = r.error; busy(solo, false); } });
-  const f = (ph, type = "text", ac = "off", label = ph) => h("input", { type, placeholder: ph, "aria-label": label, autocomplete: ac, autocapitalize: "none", spellcheck: "false" });
-  const hubUrl = f("https://agentdrift.example.com", "url", "url", "Hub address");
-  hubUrl.value = SETUP.hub || "";
-  const mode = SETUP.mode || "connect";
-  let form;
-  if (mode === "connect") {
-    const connect = h("button", { class: "btn wide", type: "button" }, icon("globe", "i sm"), "Connect this app to the hub");
+  const mode = SIGNIN.standalone;
+  const modes = seg([{ value: "use", label: "This machine", icon: "machines" }, { value: "join", label: "Join", icon: "globe" }, { value: "create", label: "Create an organisation", icon: "sparkles" }], mode,
+    (v) => { SIGNIN.standalone = v; SIGNIN.note = ""; rerender(); }, { size: "lg", label: "Get started" });
+  let body, focus;
+  if (mode === "use") {
+    const solo = h("button", { class: "btn primary", type: "button" }, "Continue", icon("arrow", "i sm arrow"));
+    solo.addEventListener("click", async () => { busy(solo, true); const r = await signIn({ kind: "local" }); if (!r.ok) { err.textContent = r.error; busy(solo, false); } });
+    body = [h("div", { class: "signin-choice glow" }, AVATAR_(name, "lg"),
+      h("div", { class: "t" }, h("b", { text: `Use on this machine as ${name}` }), h("span", { text: "No sign-in until this app belongs to an organisation" })), solo), err];
+    focus = () => solo.focus();
+  } else if (mode === "join") {
+    const hubUrl = h("input", { type: "url", placeholder: "https://agentdrift.example.com", "aria-label": "Hub address", autocapitalize: "none", spellcheck: "false" });
+    hubUrl.value = SIGNIN.hub;
+    const connect = h("button", { class: "btn primary wide", type: "button" }, icon("globe", "i sm"), "Join and connect this machine");
     const doConnect = async () => {
       err.textContent = ""; busy(connect, true);
-      const { ok, data } = await api("/api/signin", { kind: "setup", hub_url: hubUrl.value, username: user.value, password: pw.input.value });
-      if (ok) { if (data.change_password) return newPasswordSheet(data.who, (n, c) => signIn({ kind: "new_password", new: n, confirm: c })); location.hash = "#/overview"; location.reload(); return; }
-      if (data.no_org) { SETUP.mode = "create"; SETUP.hub = hubUrl.value; SETUP.note = data.error; return showSignIn(); }
-      err.textContent = data.error || "Could not connect"; busy(connect, false);
+      const r = await signIn({ kind: "setup", hub_url: hubUrl.value, username: user.value, password: pw.input.value });
+      if (r.ok) return;
+      if (r.data && r.data.no_org) { SIGNIN.standalone = "create"; SIGNIN.hub = hubUrl.value; SIGNIN.note = r.error; return rerender(); }
+      err.textContent = r.error; busy(connect, false);
     };
     connect.addEventListener("click", doConnect);
     pw.input.addEventListener("keydown", (e) => { if (e.key === "Enter") doConnect(); });
-    form = [h("label", { class: "lbl", text: "Hub address" }), hubUrl, h("label", { class: "lbl", text: "Your email" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
+    body = [h("div", { class: "muted", style: { fontSize: "12.5px" }, text: "For owners and admins: connect this machine to your organisation. Afterwards everyone here signs in with their email and password." }),
+      h("label", { class: "lbl", text: "Hub address" }), hubUrl, h("label", { class: "lbl", text: "Your email" }), user, h("label", { class: "lbl", text: "Password" }), pw.el,
       h("div", { style: { height: "12px" } }), err, connect];
+    focus = () => (hubUrl.value ? user : hubUrl).focus();
   } else {
-    const code = f("Setup code, e.g. 1A2B-3C4D-5E6F", "text", "off", "Setup code"), org = f("Organisation name"), full = f("Your full name", "text", "name");
-    const mail = f("you@company.com", "email", "username", "Work email");
-    const a = passwordField("Password", "new-password", "New password"), b2 = passwordField("Password again", "new-password", "Repeat the password");
-    const create = h("button", { class: "btn primary wide", type: "button" }, icon("sparkles", "i sm"), "Create organisation");
-    create.addEventListener("click", async () => {
-      err.textContent = ""; busy(create, true);
-      const { ok, data } = await api("/api/signin", { kind: "create_org", hub_url: hubUrl.value, code: code.value, org: org.value, name: full.value, email: mail.value, password: a.input.value, confirm: b2.input.value });
-      if (ok) { location.hash = "#/people"; location.reload(); return; }
-      err.textContent = data.error || "Could not create the organisation"; busy(create, false);
-    });
-    form = [SETUP.note ? h("div", { class: "notice", style: { marginTop: "10px" } }, icon("info", "i sm"), h("div", { text: SETUP.note })) : null,
-      h("label", { class: "lbl", text: "Hub address" }), hubUrl,
-      h("label", { class: "lbl", text: "Setup code (printed on the hub's console)" }), code, h("label", { class: "lbl", text: "Organisation" }), org,
-      h("div", { class: "form-row two" }, h("div", {}, h("label", { class: "lbl", text: "Your name" }), full), h("div", {}, h("label", { class: "lbl", text: "Work email (you sign in with it)" }), mail)),
-      h("div", { class: "form-row two" }, h("div", {}, h("label", { class: "lbl", text: "Password" }), a.el), h("div", {}, h("label", { class: "lbl", text: "Again" }), b2.el)),
-      h("div", { style: { height: "12px" } }), err, create];
+    const form = createOrgForm({ hub: true, hubValue: SIGNIN.hub, note: SIGNIN.note, submit: (b) => signIn({ kind: "signup", ...b }) });
+    body = [h("div", { class: "muted", style: { fontSize: "12.5px" }, text: "Start a new organisation on your hub. You become its owner, this machine joins it, and you add admins and users next." }), ...form.nodes];
+    focus = form.focus;
   }
-  const modes = seg([{ value: "connect", label: "Join an organisation", icon: "globe" }, { value: "create", label: "Create an organisation", icon: "sparkles" }], mode,
-    (v) => { SETUP.mode = v; SETUP.hub = hubUrl.value; SETUP.note = ""; showSignIn(); }, { label: "Setup" });
-  signinShell(h("h2", { text: "Welcome" }),
-    h("p", {}, "This app is not connected to your organisation yet. Until it is, it works on this machine alone."),
-    h("div", { class: "signin-choice glow" }, AVATAR_(name, "lg"),
-      h("div", { class: "t" }, h("b", { text: `Use on this machine as ${name}` }), h("span", { text: "No sign-in needed until an organisation is connected" })), solo),
-    h("div", { class: "or", text: "or set it up" }),
-    modes,
-    h("div", { class: "muted", style: { fontSize: "12.5px", marginTop: "8px" },
-      text: mode === "connect" ? "For owners and admins of an existing organisation. Afterwards everyone on this machine signs in with their email and password."
-        : "For a new hub. You become the organisation's first owner, then add admins and users on People & access." }),
-    ...form);
+  signinShell(h("h2", { text: "Get started" }), h("div", { class: "auth-tabs" }, modes), ...body);
   requestAnimationFrame(() => placeThumbs($("login")));
-  (mode === "connect" ? solo : hubUrl.value ? $("login").querySelector("input[aria-label='Setup code']") : hubUrl).focus();
+  focus();
 }
-const SETUP = { mode: "connect", hub: "", note: "" };
 async function signOut() {
   await api("/api/signout", {});
   location.hash = ""; location.reload();

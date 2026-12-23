@@ -312,21 +312,23 @@ class Session:
         self.username: str | None = None
         self.hub_cookie: str | None = None
         self.pending: dict[str, Any] | None = None  # signed in with a one-time password; must choose a new one
+        self.org_id: str | None = None
+        self.org_name: str | None = None
 
-    def org_name(self) -> str | None:
-        """The organisation's name, from the hub (cached per hub address)."""
+    def hub_info(self) -> dict[str, Any]:
+        """What the hub offers the sign-in screen (cached per hub address): can people create organisations?"""
         if not self.hub_url:
-            return None
-        cached = getattr(self, "_org", None)
+            return {}
+        cached = getattr(self, "_hub_info", None)
         if cached and cached[0] == self.hub_url:
             return cached[1]
         try:
             status, raw, _ = hub_call(self.hub_url, "GET", "/api/v1/org", timeout=4)
-            name = json.loads(raw).get("name") if status == 200 else None
+            info = json.loads(raw) if status == 200 else {}
         except (OSError, ValueError):
-            return None
-        self._org = (self.hub_url, name)
-        return name
+            return {}
+        self._hub_info = (self.hub_url, info)
+        return info
 
 
 def hub_call(base: str, method: str, path: str, cookie: str | None = None, body: bytes | None = None, timeout: float = 30) -> tuple[int, bytes, dict[str, str]]:
@@ -452,6 +454,8 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
             """Signed in on the hub: admins and auditors get the fleet; the user group gets this machine."""
             session.reset()
             session.hub_url, session.username = url, info.get("username")
+            org = info.get("org") or {}
+            session.org_id, session.org_name = org.get("id"), org.get("name")
             if info.get("role") in ("owner", "admin", "auditor") and cookie:
                 session.view, session.who, session.role, session.email, session.hub_cookie = "hub", info.get("who"), info.get("role"), info.get("email"), cookie
                 return HTTPStatus.OK, {"view": "hub", "who": session.who, "role": session.role}
@@ -515,27 +519,30 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                     session.reset()
                     session.pending = {"url": url, "cookie": cookie, "who": info.get("who"), "username": info.get("username"), "setup": True}
                     return HTTPStatus.OK, {"change_password": True, "who": info.get("who")}
-                save_settings({**load_settings(settings_path), "hub_url": url}, settings_path)
+                self._remember(url, info)
                 return self._finish(url, info, cookie)
-            if kind == "create_org":
-                # First run on a new hub: create the organisation; whoever does it is its first owner.
-                if session.hub_url and session.role not in ("owner", "admin"):
-                    return HTTPStatus.FORBIDDEN, {"error": "This app is already connected. An admin can change it in Settings."}
-                url = str(body.get("hub_url") or "").strip().rstrip("/")
-                problem = hub_url_problem(url)
-                if problem:
-                    return HTTPStatus.BAD_REQUEST, {"error": problem}
-                payload = {k: body.get(k) for k in ("code", "org", "name", "email", "password", "confirm")}
+            if kind == "signup":
+                # "Create an organisation" on the sign-in screen: whoever creates it is its first owner.
+                # Connected app: on this app's hub (the hub itself is not up to them). Not connected yet:
+                # on the hub they name, which this app then uses (they own the organisation it belongs to).
+                url = session.hub_url
+                if not url:
+                    url = str(body.get("hub_url") or "").strip().rstrip("/")
+                    problem = hub_url_problem(url)
+                    if problem:
+                        return HTTPStatus.BAD_REQUEST, {"error": problem}
+                payload = {k: body.get(k) for k in ("org", "name", "email", "password", "confirm")}
                 try:
-                    status, raw, headers = hub_call(url, "POST", "/auth/setup", body=json.dumps(payload).encode())
+                    status, raw, headers = hub_call(url, "POST", "/auth/signup", body=json.dumps(payload).encode())
                 except (OSError, ValueError) as exc:
                     return HTTPStatus.BAD_GATEWAY, {"error": f"Could not reach the hub: {exc}"}
                 if status != 200:
-                    return (HTTPStatus.CONFLICT if status == 409 else HTTPStatus.BAD_REQUEST if status == 400 else HTTPStatus.FORBIDDEN), {"error": self._hub_error(status, raw)}
+                    return (HTTPStatus.TOO_MANY_REQUESTS if status == 429 else HTTPStatus.BAD_REQUEST if status == 400 else HTTPStatus.FORBIDDEN), {"error": self._hub_error(status, raw)}
                 cookie = re.search(r"adh_session=([^;]+)", headers.get("Set-Cookie", "") or "")
-                save_settings({**load_settings(settings_path), "hub_url": url}, settings_path)
-                session._org = (url, payload.get("org"))
-                return self._finish(url, json.loads(raw), cookie.group(1) if cookie else None)
+                info = json.loads(raw)
+                if not session.hub_url:
+                    self._remember(url, info)
+                return self._finish(url, info, cookie.group(1) if cookie else None)
             if kind == "new_password":
                 pending = session.pending
                 if not pending:
@@ -550,18 +557,25 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                 if status != 200:
                     return (HTTPStatus.UNAUTHORIZED if status == 401 else HTTPStatus.BAD_REQUEST), {"error": self._hub_error(status, raw)}
                 cookie = re.search(r"adh_session=([^;]+)", headers.get("Set-Cookie", "") or "")
+                info = json.loads(raw)
                 if pending["setup"]:
-                    save_settings({**load_settings(settings_path), "hub_url": pending["url"]}, settings_path)
-                return self._finish(pending["url"], json.loads(raw), cookie.group(1) if cookie else None)
+                    self._remember(pending["url"], info)
+                return self._finish(pending["url"], info, cookie.group(1) if cookie else None)
             return HTTPStatus.BAD_REQUEST, {"error": "choose how to sign in"}
 
+        def _remember(self, url: str, info: dict[str, Any]) -> None:
+            """This machine's hub, and the organisation that connected it (its owners and admins keep the settings)."""
+            org = info.get("org") or {}
+            save_settings({**load_settings(settings_path), "hub_url": url, "org_id": org.get("id"), "org_name": org.get("name")}, settings_path)
+
         def _settings(self, body: dict[str, Any] | None) -> tuple[int, dict[str, Any]]:
-            """This app's settings: admins only (signed in through the hub)."""
-            if session.role not in ("owner", "admin") or session.view != "hub":
-                return HTTPStatus.FORBIDDEN, {"error": "Only owners and admins can change this app's settings."}
+            """This app's settings: owners and admins of the organisation that connected this machine."""
+            stored = load_settings(settings_path)
+            if session.role not in ("owner", "admin") or session.view != "hub" or (stored.get("org_id") and stored["org_id"] != session.org_id):
+                return HTTPStatus.FORBIDDEN, {"error": "Only owners and admins of this machine's organisation can change its settings."}
             if body is None:
-                stored = load_settings(settings_path).get("hub_url")
-                return HTTPStatus.OK, {"hub_url": session.hub_url, "source": "settings" if stored else "worker enrollment" if session.hub_url else None,
+                return HTTPStatus.OK, {"hub_url": session.hub_url, "source": "settings" if stored.get("hub_url") else "worker enrollment" if session.hub_url else None,
+                                       "org": stored.get("org_name"),
                                        "path": str(settings_path or SETTINGS_PATH)}
             url = str(body.get("hub_url") or "").strip().rstrip("/")
             problem = hub_url_problem(url)
@@ -573,7 +587,7 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                 return HTTPStatus.BAD_GATEWAY, {"error": f"No agentdrift hub answered at {url}: {exc}"}
             if status != 200:
                 return HTTPStatus.BAD_GATEWAY, {"error": f"No agentdrift hub answered at {url} (HTTP {status})."}
-            save_settings({**load_settings(settings_path), "hub_url": url}, settings_path)
+            save_settings({**stored, "hub_url": url, "org_id": stored.get("org_id") or session.org_id, "org_name": stored.get("org_name") or session.org_name}, settings_path)
             changed = url != session.hub_url
             if changed:  # the admin's session belongs to the old hub: sign in again on the new one
                 if session.hub_cookie and session.hub_url:
@@ -627,7 +641,8 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                     "email": session.email, "username": session.username,
                     "hub": urlparse(session.hub_url).netloc if session.hub_url else None,  # shown, not editable
                     "hub_url": session.hub_url,
-                    "org": session.org_name() if session.view is None else None,
+                    "org": load_settings(settings_path).get("org_name") if session.view is None else session.org_name,
+                    "signup": bool(session.hub_info().get("signup")) if session.view is None and session.hub_url else False,
                     "standalone": not session.hub_url, "pending": bool(session.pending),
                     "local": {"name": who.get("name"), "email": who.get("email"), "account": who.get("account")},
                 })

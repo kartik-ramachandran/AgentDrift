@@ -15,7 +15,7 @@
  └──────────────────────────────┘                   └──────────────────────────────┘
 ```
 
-**One organisation, one app, one sign-in.** The hub holds the organisation and its people. Everyone uses the same app, `agentdrift serve`, and signs in with their **work email and a password**; their **group** decides what they get:
+**Organisations, one app, one sign-in.** The hub holds organisations and their people, each kept apart from the others. Everyone uses the same app, `agentdrift serve`, and signs in with their **work email and a password**; their **group** decides what they get:
 
 - **User:** this machine's view. Review changes, then approve or reject them next to the files.
 - **Admin:** the fleet view, fetched from this hub through the local app, plus People & access (admins and users), machine tokens, the admin log and the app's **Settings**.
@@ -38,7 +38,7 @@ The hub **audits; it does not approve**. Approvals stay where they are today: in
 
 ## The organisation and its groups
 
-One hub is one organisation. Whoever creates it becomes its first **owner**.
+One hub holds many organisations. Anyone can create one from the sign-in screen (**Create an organisation**, next to **Sign in**); whoever creates it becomes its first **owner**. Each organisation has its own people, machine tokens, machines and admin log, and every change, decision and denial belongs to the organisation of the machine it came from: nobody sees or acts on another organisation's data (enforced in the queries, not just the UI). An email address belongs to one organisation.
 
 | Group | For | Sees | Can do |
 |---|---|---|---|
@@ -47,7 +47,8 @@ One hub is one organisation. Whoever creates it becomes its first **owner**.
 | **user** | each developer | in the app: their own machine; on the hub: only the machines they **own** | review and decide on their own machine |
 | worker (a token) | the reporter on each machine | — | send reports |
 
-- **Creating the organisation:** when the hub starts without one, it prints a one-time **setup code** on its console. Open the hub (or the app's first-run screen, **Create an organisation**), enter the code, the organisation's name and your own account: you are its first owner, and you land on People & access to add admins and users. Or run `agentdrift-fleet hub org create --name Acme --owner olive@acme.com`, which prints a one-time password.
+- **Creating an organisation:** on any sign-in screen (the hub's, or the app's), choose **Create an organisation**, then enter its name and your own account. You are its owner and land on People & access to add admins and users. From the command line: `agentdrift-fleet hub org create --name Acme --owner olive@acme.com` (prints a one-time password); `hub org list` lists them. Running the hub with `--no-signup` turns sign-up off, so only the command line creates organisations. Sign-ups are limited to 5 an hour per address.
+- **A machine belongs to one organisation:** the one whose machine token it reported with first; a token from another organisation is refused. The app on a machine remembers the organisation that connected it, and only that organisation's owners and admins can change its settings. Someone who creates their own organisation from that machine's sign-in screen gets their own (empty) organisation, not the machine.
 - **Adding people:** owners and admins add people on People & access (or `hub account create --email jane@acme.com --group user --name "Jane Doe"`). Each new account, and each password reset, gets a **one-time password** shown once; the person chooses their own at the first sign-in.
 - **Usernames are work emails.** Each person signs in with their email address; it is also what links a user to the machines they own.
 - **Passwords:** at least 12 characters, not containing the email name, stored as salted scrypt hashes. Five wrong attempts lock the account for 15 minutes. Resetting or disabling an account ends its sessions. There is always at least one owner, and nobody can disable themselves.
@@ -67,8 +68,8 @@ One hub is one organisation. Whoever creates it becomes its first **owner**.
 ```powershell
 pip install -e . -e ./fleet               # from the repository root
 $env:AGENTDRIFT_HUB_DB = "sqlite:///$HOME/agentdrift-hub.db"   # or postgresql://user@host/agentdrift
-agentdrift-fleet hub serve                                       # http://127.0.0.1:8780, prints a setup code
-# open http://127.0.0.1:8780, enter the setup code and create the organisation (you are its owner),
+agentdrift-fleet hub serve                                       # http://127.0.0.1:8780
+# open http://127.0.0.1:8780 and choose Create an organisation (you are its owner),
 # then on People & access add admins and users, and a machine token for each machine
 
 # on each machine (prompts for the worker token, stores it owner-only)

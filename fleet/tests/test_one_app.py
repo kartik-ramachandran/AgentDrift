@@ -11,7 +11,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from agentdrift.server import create_server, load_settings
+from agentdrift.server import create_server, load_settings, save_settings
 from agentdrift.service import Workspace
 from agentdrift_fleet.hub import Hub, create_account, create_org, make_handler
 from test_fleet import make_repo, store  # noqa: F401
@@ -27,11 +27,13 @@ def start_hub(store):
     return hub, hubd, f"http://127.0.0.1:{hubd.server_address[1]}"
 
 
-def start_app(tmp_path, hub_url=None, name="project"):
+def start_app(tmp_path, hub_url=None, name="project", org=None):
     project = tmp_path / name
     project.mkdir()
     (project / "CLAUDE.md").write_text("Be careful.\n", encoding="utf-8")
     settings = tmp_path / f"{name}-settings.json"
+    if org:  # as if an owner or admin of `org` had connected this machine
+        save_settings({"hub_url": hub_url, "org_id": org["id"], "org_name": org["name"]}, settings)
     local, _, token = create_server(Workspace.open(project, None, False, False), port=0, hub_url=hub_url, settings_path=settings)
     threading.Thread(target=local.serve_forever, daemon=True).start()
     host = f"127.0.0.1:{local.server_address[1]}"
@@ -60,8 +62,10 @@ def sign_in_first_time(call, username, temp, new=GOOD):
 def apps(store, tmp_path):
     enroll(store, "dev@example.com", "m-dev", make_repo(tmp_path / "code"))
     temp = create_org(store, "Acme", {"email": "olive@example.com", "name": "Olive Owner"})
+    with store.tx() as cx:
+        org = cx.one("SELECT id, name FROM orgs")
     hub, hubd, hub_url = start_hub(store)
-    local, call, settings = start_app(tmp_path, hub_url)
+    local, call, settings = start_app(tmp_path, hub_url, org=org)
     yield {"store": store, "call": call, "hub_url": hub_url, "hub": hub, "owner_temp": temp, "settings": settings, "tmp": tmp_path}
     for server in (local, hubd):
         server.shutdown()
@@ -142,7 +146,7 @@ def test_user_group_reviews_this_machine_and_cannot_touch_settings(apps):
     assert call("GET", "/api/settings")[0] == 403
     assert call("POST", "/api/settings", {"hub_url": "https://evil.example.com"})[0] == 403
     assert call("POST", "/api/signin", {"kind": "setup", "hub_url": "https://evil.example.com", "username": "x", "password": "y"})[0] == 403
-    assert not apps["settings"].exists()
+    assert load_settings(apps["settings"])["hub_url"] == apps["hub_url"]
 
 
 def test_lockout_after_repeated_wrong_passwords(apps):
@@ -214,18 +218,31 @@ def test_the_app_creates_the_organisation_on_a_new_hub(store, tmp_path):
     try:
         status, body = call("POST", "/api/signin", {"kind": "setup", "hub_url": hub_url, "username": "a@b.co", "password": "x"})
         assert status == 409 and body["no_org"] is True            # the screen switches to "Create an organisation"
-        org = {"kind": "create_org", "hub_url": hub_url, "org": "Acme", "name": "Olive Owner", "email": "Olive@Example.com", "password": GOOD, "confirm": GOOD}
-        assert call("POST", "/api/signin", {**org, "code": "0000-0000-0000"})[0] == 403
-        assert call("POST", "/api/signin", {**org, "code": hub.setup_code, "confirm": "nope"})[0] == 400
+        org = {"kind": "signup", "hub_url": hub_url, "org": "Acme", "name": "Olive Owner", "email": "Olive@Example.com", "password": GOOD, "confirm": GOOD}
+        assert call("POST", "/api/signin", {**org, "confirm": "nope"})[0] == 400
         assert not settings.exists()
-        status, body = call("POST", "/api/signin", {**org, "code": hub.setup_code})
+        status, body = call("POST", "/api/signin", org)
         assert status == 200 and body == {"view": "hub", "who": "Olive Owner", "role": "owner"}
-        assert load_settings(settings)["hub_url"] == hub_url
+        saved = load_settings(settings)
+        assert saved["hub_url"] == hub_url and saved["org_name"] == "Acme" and saved["org_id"]
         people = call("GET", "/hubapi/v1/admin/people")[1]           # straight on to adding people
         assert people["org"]["name"] == "Acme" and [a["username"] for a in people["accounts"]] == ["olive@example.com"]
         assert call("POST", "/hubapi/v1/admin/accounts", {"email": "adam@example.com", "name": "Adam", "group": "admin"})[0] == 200
-        assert call("POST", "/api/signin", {**org, "code": "anything"})[0] == 409  # only once
+        assert call("GET", "/api/settings")[1]["org"] == "Acme"
     finally:
         for server in (local, hubd):
             server.shutdown()
             server.server_close()
+
+
+def test_sign_in_screen_offers_create_and_it_cannot_take_over_the_machine(apps):
+    call = apps["call"]
+    s = call("GET", "/api/session")[1]
+    assert s["signup"] is True                                      # "Create an organisation" next to "Sign in"
+    org = {"kind": "signup", "org": "Globex", "name": "Sam", "email": "sam@globex.example", "password": GOOD, "confirm": GOOD,
+           "hub_url": "https://evil.example.com"}                  # ignored: a connected app uses its own hub
+    status, body = call("POST", "/api/signin", org)
+    assert status == 200 and body["role"] == "owner"
+    assert [m["id"] for m in call("GET", "/hubapi/v1/machines")[1]] == []   # a new organisation sees nothing of Acme's
+    assert call("GET", "/api/settings")[0] == 403                   # and can't change this machine's hub
+    assert load_settings(apps["settings"])["org_name"] == "Acme"

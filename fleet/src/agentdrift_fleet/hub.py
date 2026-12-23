@@ -3,9 +3,11 @@
 It is the same web app as the local `agentdrift serve` dashboard (src/agentdrift/web/index.html);
 the hub serves it with mode "hub", and what it shows depends on the signed-in person's role.
 
-Organisation and groups
-  One hub is one organisation. Whoever creates it (with the one-time setup code the hub prints at
-  start-up) is its first owner. Every person is in one group:
+Organisations and groups
+  One hub holds many organisations, kept apart: each has its own people, machine tokens, machines and
+  admin log, and every change, decision and denial is scoped through the machine it came from. Anyone
+  can create an organisation from the sign-in screen (turn that off with --no-signup); its creator is
+  its first owner. An email belongs to one organisation. Every person is in one group:
   owner    - everything an admin can do, plus the owner list and the organisation itself.
   admin    - the whole fleet, People & access for admins and users (accounts, machine tokens,
              machine owners) and the local app's settings. Every action goes to the admin log.
@@ -30,6 +32,7 @@ Sign-in
 from __future__ import annotations
 
 import base64
+import dataclasses
 import gzip
 import hashlib
 import hmac
@@ -60,6 +63,7 @@ GROUPS = ("owner", "admin", "user")
 MANAGERS = ("owner", "admin")
 MIN_PASSWORD = 12
 MAX_FAILED, LOCK_MINUTES = 5, 15
+SIGNUPS_PER_HOUR = 5
 EMAIL = re.compile(r"^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$")
 WRONG = "Wrong email or password."
 
@@ -113,7 +117,14 @@ def norm_username(username: Any) -> str:
     return value
 
 
-def create_account(store: Store, username: str, name: str, group: str, email: str | None = None, cx: Cx | None = None) -> str:
+def only_org(cx: Cx) -> str | None:
+    """The organisation, when the hub has exactly one (CLI and tests may then leave it out)."""
+    rows = cx.q("SELECT id FROM orgs LIMIT 2")
+    return rows[0]["id"] if len(rows) == 1 else None
+
+
+def create_account(store: Store, username: str, name: str, group: str, email: str | None = None, cx: Cx | None = None,
+                   org_id: str | None = None) -> str:
     """A new account with a one-time password (returned once; it must be changed at first sign-in).
     The username is the person's email; `email` is ignored and kept for callers that pass it."""
     username = norm_username(username)
@@ -121,13 +132,12 @@ def create_account(store: Store, username: str, name: str, group: str, email: st
     if group not in GROUPS:
         raise ValueError(f"group must be one of {', '.join(GROUPS)}")
     password = temp_password()
-    row = (username, (name or "").strip() or username, norm_email(email), group, hash_password(password), now())
-    sql = "INSERT INTO accounts (username, name, email, grp, pass_hash, must_change, created_at) VALUES (%s, %s, %s, %s, %s, 1, %s)"
+    sql = "INSERT INTO accounts (username, name, email, grp, pass_hash, must_change, created_at, org_id) VALUES (%s, %s, %s, %s, %s, 1, %s, %s)"
 
     def run(c: Cx) -> None:
         if c.one("SELECT username FROM accounts WHERE username = %s", (username,)):
-            raise ValueError(f"there is already an account called {username}")
-        c.exec(sql, row)
+            raise ValueError(f"{username} already has an account")
+        c.exec(sql, (username, (name or "").strip() or username, norm_email(email), group, hash_password(password), now(), org_id or only_org(c)))
 
     if cx is not None:
         run(cx)
@@ -145,7 +155,7 @@ def authenticate(store: Store, username: Any, password: str) -> tuple["Viewer | 
         return None, WRONG
     at = now()
     with store.tx(write=True) as cx:
-        row = cx.one("SELECT * FROM accounts WHERE username = %s", (username,))
+        row = cx.one("SELECT a.*, o.name AS org_name FROM accounts a LEFT JOIN orgs o ON o.id = a.org_id WHERE a.username = %s", (username,))
         if not row or row["disabled_at"]:
             check_password(password, _DUMMY_HASH)
             return None, WRONG
@@ -160,7 +170,7 @@ def authenticate(store: Store, username: Any, password: str) -> tuple["Viewer | 
                 cx.exec("UPDATE accounts SET failed = %s WHERE username = %s", (failed, username))
             return None, WRONG
         cx.exec("UPDATE accounts SET failed = 0, locked_until = NULL, last_login = %s WHERE username = %s", (at, username))
-    return Viewer(row["name"], row["grp"], norm_email(row["email"]), username, bool(row["must_change"])), ""
+    return Viewer(row["name"], row["grp"], norm_email(row["email"]), username, bool(row["must_change"]), row["org_id"], row["org_name"]), ""
 
 
 def change_password(store: Store, viewer: "Viewer", new: str, current: str | None) -> None:
@@ -192,7 +202,7 @@ def norm_email(email: str | None) -> str | None:
     return value or None
 
 
-def create_token(store: Store, name: str, role: str, email: str | None = None, cx: Cx | None = None) -> str:
+def create_token(store: Store, name: str, role: str, email: str | None = None, cx: Cx | None = None, org_id: str | None = None) -> str:
     if role == "viewer":
         role = "auditor"
     if role not in ROLES:
@@ -201,13 +211,16 @@ def create_token(store: Store, name: str, role: str, email: str | None = None, c
     if role == "user" and not email:
         raise ValueError("a user token needs --email: it decides which machines that person sees")
     token = PREFIX[role] + secrets.token_urlsafe(32)
-    row = (secrets.token_hex(6), name, role, hash_token(token), now(), email)
-    sql = "INSERT INTO tokens (id, name, role, token_hash, created_at, owner_email) VALUES (%s, %s, %s, %s, %s, %s)"
+    sql = "INSERT INTO tokens (id, name, role, token_hash, created_at, owner_email, org_id) VALUES (%s, %s, %s, %s, %s, %s, %s)"
+
+    def run(c: Cx) -> None:
+        c.exec(sql, (secrets.token_hex(6), name, role, hash_token(token), now(), email, org_id or only_org(c)))
+
     if cx is not None:
-        cx.exec(sql, row)
+        run(cx)
     else:
         with store.tx(write=True) as c:
-            c.exec(sql, row)
+            run(c)
     return token
 
 
@@ -219,9 +232,9 @@ def find_token(store: Store, token: str, roles: tuple[str, ...]) -> dict[str, An
     return row if row and row["role"] in roles else None
 
 
-def log_admin(cx: Cx, actor: str, action: str, target: str, detail: dict[str, Any] | None = None) -> None:
-    cx.exec("INSERT INTO admin_log (at, actor, action, target, detail) VALUES (%s, %s, %s, %s, %s)",
-            (now(), actor, action, target, json.dumps(detail or {}, ensure_ascii=False)))
+def log_admin(cx: Cx, actor: str, action: str, target: str, detail: dict[str, Any] | None = None, org_id: str | None = None) -> None:
+    cx.exec("INSERT INTO admin_log (at, actor, action, target, detail, org_id) VALUES (%s, %s, %s, %s, %s, %s)",
+            (now(), actor, action, target, json.dumps(detail or {}, ensure_ascii=False), org_id or only_org(cx)))
 
 
 @dataclass
@@ -231,6 +244,8 @@ class Viewer:
     email: str | None = None
     username: str | None = None
     must_change: bool = False
+    org_id: str | None = None
+    org_name: str | None = None
 
     @property
     def sees_all(self) -> bool:
@@ -241,17 +256,23 @@ class Viewer:
         return self.role in MANAGERS
 
     def as_dict(self) -> dict[str, Any]:
-        return {"who": self.name, "role": self.role, "group": self.role, "email": self.email, "username": self.username, "must_change": self.must_change}
+        return {"who": self.name, "role": self.role, "group": self.role, "email": self.email, "username": self.username, "must_change": self.must_change,
+                "org": {"id": self.org_id, "name": self.org_name} if self.org_id else None}
 
 
-def scope_of(store: Store, viewer: Viewer) -> list[str] | None:
-    """Machine ids the viewer may see; None means every machine."""
-    if viewer.sees_all:
-        return None
-    if not viewer.email:
-        return []
+def _org_clause(org_id: str | None, column: str = "org_id") -> tuple[str, list[Any]]:
+    return (f"{column} = %s", [org_id]) if org_id else (f"{column} IS NULL", [])
+
+
+def scope_of(store: Store, viewer: Viewer) -> list[str]:
+    """Machine ids the viewer may see: their organisation's machines (a user: only the ones they own)."""
+    org_sql, org_p = _org_clause(viewer.org_id)
     with store.tx() as cx:
-        return [r["id"] for r in cx.q("SELECT id FROM machines WHERE owner_email = %s", (viewer.email,))]
+        if viewer.sees_all:
+            return [r["id"] for r in cx.q(f"SELECT id FROM machines WHERE {org_sql}", org_p)]
+        if not viewer.email:
+            return []
+        return [r["id"] for r in cx.q(f"SELECT id FROM machines WHERE {org_sql} AND owner_email = %s", [*org_p, viewer.email])]
 
 
 def _in(scope: list[str] | None, column: str) -> tuple[str, list[Any]]:
@@ -433,21 +454,35 @@ def list_simple(store: Store, table: str, qs: dict[str, str], scope: list[str] |
 
 # --- admin API ------------------------------------------------------------------------------------------
 
-def people(store: Store) -> dict[str, Any]:
+def people(store: Store, org_id: str | None = None) -> dict[str, Any]:
+    """People & access for one organisation."""
+    o_sql, o_p = _org_clause(org_id, "t.org_id")
+    m_sql, m_p = _org_clause(org_id)
     with store.tx() as cx:
         tokens = cx.q("SELECT t.id, t.name, t.role, t.owner_email, t.created_at, t.revoked_at, t.machine_id, m.hostname, m.last_seen "
-                      "FROM tokens t LEFT JOIN machines m ON m.id = t.machine_id ORDER BY t.created_at DESC")
-        owners = cx.q("SELECT id, hostname, identity, owner_email, last_seen FROM machines ORDER BY hostname")
+                      f"FROM tokens t LEFT JOIN machines m ON m.id = t.machine_id WHERE {o_sql} ORDER BY t.created_at DESC", o_p)
+        owners = cx.q(f"SELECT id, hostname, identity, owner_email, last_seen FROM machines WHERE {m_sql} ORDER BY hostname", m_p)
         accounts = cx.q("SELECT username, name, email, grp AS group_name, must_change, locked_until, created_at, disabled_at, last_login "
-                        "FROM accounts ORDER BY grp DESC, username")
+                        f"FROM accounts WHERE {m_sql} ORDER BY grp DESC, username", m_p)
     for a in accounts:
         a["group"] = a.pop("group_name")
         a["must_change"] = bool(a["must_change"])
-    return {"org": org_info(store), "accounts": accounts, "tokens": tokens, "machines": owners}
+    return {"org": org_info(store, org_id), "accounts": accounts, "tokens": tokens, "machines": owners}
 
 
-def _owners_left(cx: Cx, except_username: str) -> int:
-    return int(cx.scalar("SELECT COUNT(*) FROM accounts WHERE grp = 'owner' AND disabled_at IS NULL AND username <> %s", (except_username,)) or 0)
+def _account(cx: Cx, actor: "Viewer", username: str) -> dict[str, Any]:
+    """An account in the actor's organisation (anyone else's is "no such account")."""
+    o_sql, o_p = _org_clause(actor.org_id)
+    row = cx.one(f"SELECT username, grp, disabled_at FROM accounts WHERE username = %s AND {o_sql}", [username, *o_p])
+    if not row:
+        raise LookupError("no such account")
+    return row
+
+
+def _owners_left(cx: Cx, actor: "Viewer", except_username: str) -> int:
+    o_sql, o_p = _org_clause(actor.org_id)
+    return int(cx.scalar(f"SELECT COUNT(*) FROM accounts WHERE grp = 'owner' AND disabled_at IS NULL AND username <> %s AND {o_sql}",
+                         [except_username, *o_p]) or 0)
 
 
 def _may_manage(actor: "Viewer", *groups: str) -> None:
@@ -462,26 +497,23 @@ def admin_create_account(store: Store, actor: "Viewer", body: dict[str, Any]) ->
     group = str(body.get("group", ""))
     username = norm_username(body.get("email") or body.get("username"))
     name = str(body.get("name", "")).strip() or username
-    email = username
     if group not in GROUPS:
         raise ValueError("choose a group")
     _may_manage(actor, group)
     with store.tx(write=True) as cx:
-        password = create_account(store, username, name, group, email, cx=cx)
-        log_admin(cx, actor.name, "account.create", username, {"group": group, "email": email})
-    return {"username": username, "name": name, "group": group, "email": email, "password": password}
+        password = create_account(store, username, name, group, cx=cx, org_id=actor.org_id)
+        log_admin(cx, actor.name, "account.create", username, {"group": group}, org_id=actor.org_id)
+    return {"username": username, "name": name, "group": group, "email": username, "password": password}
 
 
 def admin_reset_password(store: Store, actor: "Viewer", username: str) -> dict[str, Any]:
     password = temp_password()
     with store.tx(write=True) as cx:
-        row = cx.one("SELECT grp FROM accounts WHERE username = %s", (username,))
-        if not row:
-            raise LookupError("no such account")
+        row = _account(cx, actor, username)
         _may_manage(actor, row["grp"])
         cx.exec("UPDATE accounts SET pass_hash = %s, must_change = 1, failed = 0, locked_until = NULL WHERE username = %s",
                 (hash_password(password), username))
-        log_admin(cx, actor.name, "account.reset", username, {})
+        log_admin(cx, actor.name, "account.reset", username, {}, org_id=actor.org_id)
     return {"username": username, "password": password}
 
 
@@ -490,36 +522,37 @@ def admin_set_group(store: Store, actor: "Viewer", username: str, body: dict[str
     if group not in GROUPS:
         raise ValueError("choose a group")
     with store.tx(write=True) as cx:
-        row = cx.one("SELECT grp FROM accounts WHERE username = %s", (username,))
-        if not row:
-            raise LookupError("no such account")
+        row = _account(cx, actor, username)
         _may_manage(actor, row["grp"], group)
-        if row["grp"] == "owner" and group != "owner" and not _owners_left(cx, username):
+        if row["grp"] == "owner" and group != "owner" and not _owners_left(cx, actor, username):
             raise ValueError("The organisation needs at least one owner.")
         cx.exec("UPDATE accounts SET grp = %s WHERE username = %s", (group, username))
-        log_admin(cx, actor.name, "account.group", username, {"from": row["grp"], "to": group})
+        log_admin(cx, actor.name, "account.group", username, {"from": row["grp"], "to": group}, org_id=actor.org_id)
     return {"ok": True}
 
 
 def admin_set_disabled(store: Store, actor: "Viewer", username: str, body: dict[str, Any]) -> dict[str, Any]:
     disabled = bool(body.get("disabled", True))
     with store.tx(write=True) as cx:
-        row = cx.one("SELECT grp, disabled_at FROM accounts WHERE username = %s", (username,))
-        if not row:
-            raise LookupError("no such account")
+        row = _account(cx, actor, username)
         _may_manage(actor, row["grp"])
         if disabled and username == actor.username:
             raise ValueError("You can't disable your own account.")
-        if disabled and row["grp"] == "owner" and not _owners_left(cx, username):
+        if disabled and row["grp"] == "owner" and not _owners_left(cx, actor, username):
             raise ValueError("The organisation needs at least one owner.")
         cx.exec("UPDATE accounts SET disabled_at = %s WHERE username = %s", (now() if disabled else None, username))
-        log_admin(cx, actor.name, "account.disable" if disabled else "account.enable", username, {})
+        log_admin(cx, actor.name, "account.disable" if disabled else "account.enable", username, {}, org_id=actor.org_id)
     return {"ok": True}
 
 
-def admin_log(store: Store) -> list[dict[str, Any]]:
+def admin_log(store: Store, org_id: str | None = None) -> list[dict[str, Any]]:
     with store.tx() as cx:
-        return cx.q("SELECT * FROM admin_log ORDER BY id DESC LIMIT 500")
+        first = cx.one("SELECT id FROM orgs ORDER BY created_at, id LIMIT 1")
+        # rows written before organisations existed belong to the first one
+        if org_id and first and first["id"] == org_id:
+            return cx.q("SELECT * FROM admin_log WHERE org_id = %s OR org_id IS NULL ORDER BY id DESC LIMIT 500", (org_id,))
+        o_sql, o_p = _org_clause(org_id)
+        return cx.q(f"SELECT * FROM admin_log WHERE {o_sql} ORDER BY id DESC LIMIT 500", o_p)
 
 
 def admin_create_token(store: Store, actor: Viewer, body: dict[str, Any]) -> dict[str, Any]:
@@ -533,60 +566,75 @@ def admin_create_token(store: Store, actor: Viewer, body: dict[str, Any]) -> dic
     if role in ("user", "worker") and not email:
         raise ValueError("an email is required: it decides whose machines this token sees or reports for")
     with store.tx(write=True) as cx:
-        token = create_token(store, name, role, email, cx=cx)
-        log_admin(cx, actor.name, "token.create", name, {"role": role, "email": email})
+        token = create_token(store, name, role, email, cx=cx, org_id=actor.org_id)
+        log_admin(cx, actor.name, "token.create", name, {"role": role, "email": email}, org_id=actor.org_id)
     return {"token": token, "role": role, "name": name, "email": email}
 
 
 def admin_revoke(store: Store, actor: Viewer, token_id: str) -> dict[str, Any]:
+    o_sql, o_p = _org_clause(actor.org_id)
     with store.tx(write=True) as cx:
-        row = cx.one("SELECT id, name, role, revoked_at FROM tokens WHERE id = %s", (token_id,))
+        row = cx.one(f"SELECT id, name, role, revoked_at FROM tokens WHERE id = %s AND {o_sql}", [token_id, *o_p])
         if not row:
             raise LookupError("no such token")
         if row["revoked_at"]:
             raise ValueError("already revoked")
         cx.exec("UPDATE tokens SET revoked_at = %s WHERE id = %s", (now(), token_id))
-        log_admin(cx, actor.name, "token.revoke", row["name"], {"id": token_id, "role": row["role"]})
+        log_admin(cx, actor.name, "token.revoke", row["name"], {"id": token_id, "role": row["role"]}, org_id=actor.org_id)
     return {"ok": True}
 
 
 def admin_set_owner(store: Store, actor: Viewer, machine_id: str, body: dict[str, Any]) -> dict[str, Any]:
     email = norm_email(body.get("email"))
+    o_sql, o_p = _org_clause(actor.org_id)
     with store.tx(write=True) as cx:
-        row = cx.one("SELECT id, hostname, owner_email FROM machines WHERE id = %s", (machine_id,))
+        row = cx.one(f"SELECT id, hostname, owner_email FROM machines WHERE id = %s AND {o_sql}", [machine_id, *o_p])
         if not row:
             raise LookupError("no such machine")
         cx.exec("UPDATE machines SET owner_email = %s WHERE id = %s", (email, machine_id))
-        log_admin(cx, actor.name, "machine.owner", row["hostname"] or machine_id, {"from": row["owner_email"], "to": email})
+        log_admin(cx, actor.name, "machine.owner", row["hostname"] or machine_id, {"from": row["owner_email"], "to": email}, org_id=actor.org_id)
     return {"ok": True}
 
 
-def org_info(store: Store) -> dict[str, Any]:
+def org_info(store: Store, org_id: str | None = None) -> dict[str, Any]:
+    """One organisation ({id, name}); without an id, whether the hub has any yet."""
     with store.tx() as cx:
-        row = cx.one("SELECT name, created_at FROM org WHERE id = 1")
-    return {"exists": bool(row), "name": row["name"] if row else None}
+        if org_id:
+            row = cx.one("SELECT id, name, created_at FROM orgs WHERE id = %s", (org_id,))
+            return {"exists": bool(row), "id": row["id"] if row else None, "name": row["name"] if row else None}
+        count = int(cx.scalar("SELECT COUNT(*) FROM orgs") or 0)
+        only = cx.one("SELECT name FROM orgs LIMIT 1") if count == 1 else None
+    return {"exists": count > 0, "name": only["name"] if only else None}
 
 
 def create_org(store: Store, name: str, owner: dict[str, Any], password: str | None = None) -> str | None:
-    """The organisation and its first owner. With `password`, the owner chose it (web setup);
-    without, a one-time password is returned (CLI) that must be changed at the first sign-in."""
+    """A new organisation and its first owner. With `password`, the owner chose it (sign-up);
+    without, a one-time password is returned (CLI) that must be changed at the first sign-in.
+    The hub's first organisation takes over anything recorded before organisations existed."""
     name = (name or "").strip()
     if not name:
         raise ValueError("Give the organisation a name.")
+    if len(name) > 120:
+        raise ValueError("Use a shorter name.")
     username = norm_username(owner.get("email") or owner.get("username"))
     if password is not None:
         problem = password_problem(password, username)
         if problem:
             raise ValueError(problem)
+    org_id = "o-" + secrets.token_hex(6)
     with store.tx(write=True) as cx:
-        if cx.one("SELECT id FROM org WHERE id = 1"):
-            raise ValueError("This hub already has an organisation.")
-        cx.exec("INSERT INTO org (id, name, created_at, created_by) VALUES (1, %s, %s, %s)", (name, now(), username))
-        temp = create_account(store, username, str(owner.get("name") or ""), "owner", owner.get("email"), cx=cx)
+        first = not cx.one("SELECT id FROM orgs LIMIT 1")
+        if cx.one("SELECT username FROM accounts WHERE username = %s", (username,)):
+            raise ValueError(f"{username} already has an account. Sign in instead, or use another email.")
+        cx.exec("INSERT INTO orgs (id, name, created_at, created_by) VALUES (%s, %s, %s, %s)", (org_id, name, now(), username))
+        if first:
+            for table in ("accounts", "tokens", "machines"):
+                cx.exec(f"UPDATE {table} SET org_id = %s WHERE org_id IS NULL", (org_id,))
+        temp = create_account(store, username, str(owner.get("name") or ""), "owner", cx=cx, org_id=org_id)
         if password is not None:
             cx.exec("UPDATE accounts SET pass_hash = %s, must_change = 0, password_changed_at = %s WHERE username = %s",
                     (hash_password(password), now(), username))
-        log_admin(cx, username, "org.create", name, {"owner": username})
+        log_admin(cx, username, "org.create", name, {"owner": username}, org_id=org_id)
     return None if password is not None else temp
 
 
@@ -597,11 +645,11 @@ def admin_rename_org(store: Store, actor: "Viewer", body: dict[str, Any]) -> dic
     if not name:
         raise ValueError("Give the organisation a name.")
     with store.tx(write=True) as cx:
-        old = cx.one("SELECT name FROM org WHERE id = 1")
+        old = cx.one("SELECT name FROM orgs WHERE id = %s", (actor.org_id,))
         if not old:
-            raise LookupError("no organisation yet")
-        cx.exec("UPDATE org SET name = %s WHERE id = 1", (name,))
-        log_admin(cx, actor.name, "org.rename", name, {"from": old["name"]})
+            raise LookupError("no organisation")
+        cx.exec("UPDATE orgs SET name = %s WHERE id = %s", (name, actor.org_id))
+        log_admin(cx, actor.name, "org.rename", name, {"from": old["name"]}, org_id=actor.org_id)
     return {"name": name}
 
 
@@ -609,7 +657,7 @@ def admin_rename_org(store: Store, actor: "Viewer", body: dict[str, Any]) -> dic
 
 class Hub:
     def __init__(self, store: Store, auth: str = "token", proxy_header: str = "X-MS-CLIENT-PRINCIPAL-NAME",
-                 secure_cookies: bool = False, admins: list[str] | None = None, auditors: list[str] | None = None):
+                 secure_cookies: bool = False, admins: list[str] | None = None, auditors: list[str] | None = None, signup: bool = True):
         self.store = store
         self.auth = auth
         self.proxy_header = proxy_header
@@ -619,9 +667,18 @@ class Hub:
         self.sessions: dict[str, dict[str, Any]] = {}
         self.lock = threading.Lock()
         self.nonce = secrets.token_urlsafe(16)
-        # Until an organisation exists, creating one needs this code (printed on the hub's console),
-        # so whoever reaches a fresh hub first can't claim it.
-        self.setup_code = None if org_info(store)["exists"] else "-".join(secrets.token_hex(2).upper() for _ in range(3))
+        self.signup = signup            # anyone may create an organisation from the sign-in screen
+        self.signups: dict[str, list[float]] = {}  # per client address: recent sign-ups (a light brake on abuse)
+
+    def signup_allowed(self, client: str) -> bool:
+        cutoff = time.time() - 3600
+        with self.lock:
+            recent = [t for t in self.signups.get(client, []) if t > cutoff]
+            if len(recent) >= SIGNUPS_PER_HOUR:
+                self.signups[client] = recent
+                return False
+            self.signups[client] = recent + [time.time()]
+        return True
 
     def new_session(self, viewer: Viewer) -> str:
         sid = secrets.token_urlsafe(32)
@@ -650,11 +707,16 @@ class Hub:
                 self.sessions[sid]["viewer"] = viewer
 
     def proxy_viewer(self, email: str | None) -> Viewer | None:
+        """Single sign-on through a proxy: one organisation (the person's, or the hub's only one)."""
         email = norm_email(email)
         if not email:
             return None
+        with self.store.tx() as cx:
+            acct = cx.one("SELECT org_id FROM accounts WHERE username = %s", (email,))
+            org_id = acct["org_id"] if acct else only_org(cx)
+            org = cx.one("SELECT name FROM orgs WHERE id = %s", (org_id,)) if org_id else None
         role = "admin" if email in self.admins else "auditor" if email in self.auditors else "user"
-        return Viewer(email, role, email)
+        return Viewer(email, role, email, None, False, org_id, org["name"] if org else None)
 
 
 def make_handler(hub: Hub):
@@ -748,8 +810,8 @@ def make_handler(hub: Hub):
             viewer = self._viewer()
             if url.path == "/api/v1/me":
                 return self._json(200, {**(viewer.as_dict() if viewer else {"who": None}), "auth": hub.auth})
-            if url.path == "/api/v1/org":  # public: the sign-in screen shows the name, or the setup form
-                return self._json(200, org_info(hub.store))
+            if url.path == "/api/v1/org":  # public: whether the sign-in screen offers "Create an organisation"
+                return self._json(200, {**org_info(hub.store), "name": None, "signup": hub.signup and hub.auth == "token"})
             if not viewer:
                 return self._err(401, "sign in first")
             if viewer.must_change:
@@ -774,14 +836,20 @@ def make_handler(hub: Hub):
                 if parts == ["decisions"]:
                     return self._json(200, list_simple(hub.store, "decisions", qs, scope))
                 if parts == ["verify"]:
-                    return self._json(200, hub.store.verify()) if viewer.sees_all else self._err(403, "owners and admins only")
+                    if not viewer.sees_all:
+                        return self._err(403, "owners and admins only")
+                    # The chain spans the hub; the count shown is this organisation's.
+                    e_sql, e_p = _in(scope, "machine_id")
+                    with hub.store.tx() as cx:
+                        mine = int(cx.scalar(f"SELECT COUNT(*) FROM events WHERE {e_sql}", e_p) or 0)
+                    return self._json(200, {**hub.store.verify(), "events": mine})
                 if parts[0] == "admin":
                     if not viewer.manages:
                         return self._err(403, "owners and admins only")
                     if parts == ["admin", "people"]:
-                        return self._json(200, people(hub.store))
+                        return self._json(200, people(hub.store, viewer.org_id))
                     if parts == ["admin", "log"]:
-                        return self._json(200, admin_log(hub.store))
+                        return self._json(200, admin_log(hub.store, viewer.org_id))
             except ValueError:
                 return self._err(400, "bad parameter")
             return self._err(404, "not found")
@@ -816,25 +884,25 @@ def make_handler(hub: Hub):
                         if not row:
                             time.sleep(0.5)  # slow down guessing
                             return self._err(401, "that token is not valid for signing in")
-                        viewer = Viewer(row["name"], row["role"], norm_email(row.get("owner_email")))
+                        org = org_info(hub.store, row.get("org_id")) if row.get("org_id") else {}
+                        viewer = Viewer(row["name"], row["role"], norm_email(row.get("owner_email")), None, False, row.get("org_id"), org.get("name"))
                     sid = hub.new_session(viewer)
                     return self._json(200, viewer.as_dict(), {"Set-Cookie": f"adh_session={sid}; Max-Age={SESSION_HOURS * 3600}; {cookie_flags}"})
-                if url.path == "/auth/setup":
+                if url.path in ("/auth/signup", "/auth/setup"):
+                    # Create an organisation: anyone, from the sign-in screen (unless --no-signup).
                     if hub.auth != "token":
                         return self._err(400, "sign-in is handled by the proxy")
                     if not self._same_origin():
                         return self._err(403, "cross-origin request refused")
+                    if not hub.signup:
+                        return self._err(403, "Creating organisations is switched off on this hub. Ask its operator.")
                     body = json.loads(self._body() or b"{}")
-                    if not hub.setup_code:
-                        return self._err(409, "This hub already has an organisation.")
-                    if not hmac.compare_digest(str(body.get("code") or "").strip().upper(), hub.setup_code):
-                        time.sleep(0.5)
-                        return self._err(403, "That setup code is not right. It is printed on the hub's console.")
                     if body.get("password") != body.get("confirm"):
                         return self._err(400, "The two passwords are not the same.")
+                    if not hub.signup_allowed(self.client_address[0]):
+                        return self._err(429, "Too many organisations created from here. Try again later.")
                     email = body.get("email") or body.get("username")
                     create_org(hub.store, str(body.get("org") or ""), {"email": email, "name": body.get("name")}, password=str(body.get("password") or ""))
-                    hub.setup_code = None
                     viewer, _ = authenticate(hub.store, email, str(body.get("password") or ""))
                     sid = hub.new_session(viewer)
                     return self._json(200, viewer.as_dict(), {"Set-Cookie": f"adh_session={sid}; Max-Age={SESSION_HOURS * 3600}; {cookie_flags}"})
@@ -853,7 +921,7 @@ def make_handler(hub: Hub):
                         change_password(hub.store, viewer, str(body.get("new") or ""), body.get("current"))
                     except PermissionError as exc:
                         return self._err(403, str(exc))
-                    updated = Viewer(viewer.name, viewer.role, viewer.email, viewer.username, False)
+                    updated = dataclasses.replace(viewer, must_change=False)  # same person, same organisation
                     hub.drop_sessions(viewer.username or "")
                     sid = hub.new_session(updated)
                     return self._json(200, updated.as_dict(), {"Set-Cookie": f"adh_session={sid}; Max-Age={SESSION_HOURS * 3600}; {cookie_flags}"})
@@ -918,9 +986,8 @@ def serve(store: Store, host: str = "127.0.0.1", port: int = 8780, **kwargs: Any
     print(f"agentdrift hub on http://{host}:{httpd.server_address[1]}/  ({store.dialect}, auth={hub.auth})")
     if host not in {"127.0.0.1", "localhost", "::1"} and not hub.secure_cookies:
         print("  warning: listening beyond localhost without --secure-cookies; put the hub behind TLS.")
-    if hub.setup_code and hub.auth == "token":
-        print(f"  no organisation yet: open the hub and create it with setup code {hub.setup_code}")
-        print("  (or: agentdrift-fleet hub org create --name ... --owner ...)")
+    if hub.auth == "token":
+        print("  anyone can create an organisation from the sign-in screen" if hub.signup else "  creating organisations is off (--no-signup): use `hub org create`")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

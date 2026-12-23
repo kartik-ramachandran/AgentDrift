@@ -58,6 +58,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--secure-cookies", action="store_true", help="mark cookies Secure and send HSTS (use behind HTTPS)")
     s.add_argument("--admins", default="", help="--auth proxy: comma-separated emails that get the admin role")
     s.add_argument("--auditors", default="", help="--auth proxy: comma-separated emails that get the auditor role (everyone else is a user)")
+    s.add_argument("--no-signup", action="store_true", help="don't let people create organisations from the sign-in screen")
     s.set_defaults(func=cmd_hub_serve)
     s = hub.add_parser("token", parents=[db], help="create, list or revoke tokens")
     s.add_argument("action", choices=["create", "list", "revoke"])
@@ -65,9 +66,10 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--role", choices=["worker", "user", "auditor", "admin", "viewer"], default="worker",
                    help="worker: a machine's reporter; user: sees own machines; auditor: reads everything; admin: everything + people & access")
     s.add_argument("--email", help="owner (worker) or person (user/auditor/admin); required for worker and user tokens")
+    s.add_argument("--org", help="organisation id or name (needed when the hub has more than one)")
     s.set_defaults(func=cmd_hub_token)
-    s = hub.add_parser("org", parents=[db], help="create the organisation and its first owner")
-    s.add_argument("action", choices=["create", "show"])
+    s = hub.add_parser("org", parents=[db], help="create or list organisations")
+    s.add_argument("action", choices=["create", "list", "show"])
     s.add_argument("--name", help="organisation name")
     s.add_argument("--owner", help="the first owner's email (their username)")
     s.add_argument("--owner-name", help="the first owner's full name")
@@ -78,6 +80,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--group", choices=["owner", "admin", "user"], default="user",
                    help="owner: everything, incl. the owner list; admin: the fleet, admins, users and settings; user: their own machine")
     s.add_argument("--name", help="full name (default: the email)")
+    s.add_argument("--org", help="organisation id or name (needed when the hub has more than one)")
     s.set_defaults(func=cmd_hub_account)
     s = hub.add_parser("verify", parents=[db], help="check the event hash chain (tamper evidence)")
     s.set_defaults(func=cmd_hub_verify)
@@ -122,7 +125,7 @@ def cmd_hub_serve(args: argparse.Namespace) -> int:
     store.init()
     split = lambda v: [x.strip() for x in v.split(",") if x.strip()]  # noqa: E731
     return serve(store, args.host, args.port, auth=args.auth, proxy_header=args.proxy_header, secure_cookies=args.secure_cookies,
-                 admins=split(args.admins), auditors=split(args.auditors))
+                 admins=split(args.admins), auditors=split(args.auditors), signup=not args.no_signup)
 
 
 def cmd_hub_token(args: argparse.Namespace) -> int:
@@ -136,7 +139,7 @@ def cmd_hub_token(args: argparse.Namespace) -> int:
             raise ValueError("--name is required")
         if args.role == "worker" and not args.email:
             raise ValueError("worker tokens need --email: the machine's owner, who then sees it when they sign in to the hub")
-        token = create_token(store, args.name, args.role, args.email)
+        token = create_token(store, args.name, args.role, args.email, org_id=_org(store, args.org))
         print(f"{args.role} token for {args.name} (shown once, store it safely):\n{token}")
         return 0
     if args.action == "revoke":
@@ -154,13 +157,33 @@ def cmd_hub_token(args: argparse.Namespace) -> int:
     return 0
 
 
+def _org(store: Store, value: str | None) -> str | None:
+    """An organisation by id or name; optional when the hub has none or exactly one."""
+    with store.tx() as cx:
+        rows = cx.q("SELECT id, name FROM orgs ORDER BY created_at")
+    if value:
+        hit = [r for r in rows if value in (r["id"], r["name"]) or r["name"].lower() == value.lower()]
+        if len(hit) != 1:
+            raise ValueError(f"no single organisation matches {value!r}; see `hub org list`")
+        return hit[0]["id"]
+    if len(rows) > 1:
+        raise ValueError("this hub has several organisations: pass --org <id or name> (see `hub org list`)")
+    return rows[0]["id"] if rows else None
+
+
 def cmd_hub_org(args: argparse.Namespace) -> int:
-    from .hub import create_org, org_info
+    from .hub import create_org
 
     store = _db(args)
-    if args.action == "show":
-        info = org_info(store)
-        print(info["name"] if info["exists"] else "no organisation yet")
+    store.init()
+    if args.action in ("list", "show"):
+        with store.tx() as cx:
+            rows = cx.q("SELECT o.id, o.name, o.created_at, (SELECT COUNT(*) FROM accounts a WHERE a.org_id = o.id) AS people, "
+                        "(SELECT COUNT(*) FROM machines m WHERE m.org_id = o.id) AS machines FROM orgs o ORDER BY o.created_at")
+        if not rows:
+            print("no organisations yet")
+        for r in rows:
+            print(f"{r['id']:<16} {r['name']:<32} {r['people']} people, {r['machines']} machines, since {r['created_at'][:10]}")
         return 0
     if not args.name or not args.owner:
         raise ValueError("--name and --owner are required")
@@ -186,7 +209,7 @@ def cmd_hub_account(args: argparse.Namespace) -> int:
     username = norm_username(args.email)
     with store.tx(write=True) as cx:
         if args.action == "create":
-            password = create_account(store, username, args.name or username, args.group, cx=cx)
+            password = create_account(store, username, args.name or username, args.group, cx=cx, org_id=_org(store, args.org))
             log_admin(cx, "cli", "account.create", username, {"group": args.group})
         else:
             if not cx.one("SELECT username FROM accounts WHERE username = %s", (username,)):

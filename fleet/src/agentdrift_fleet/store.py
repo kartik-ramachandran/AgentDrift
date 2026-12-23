@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS tokens (
   created_at TEXT NOT NULL, revoked_at TEXT, machine_id TEXT);
 CREATE TABLE IF NOT EXISTS org (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS orgs (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS accounts (
   username TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT, grp TEXT NOT NULL, pass_hash TEXT NOT NULL,
   must_change INTEGER NOT NULL DEFAULT 1, failed INTEGER NOT NULL DEFAULT 0, locked_until TEXT,
@@ -68,7 +70,9 @@ CREATE TABLE IF NOT EXISTS admin_log (
 
 APPEND_ONLY = ("events", "decisions", "denials", "ingests", "admin_log")
 # Columns added after the first release: (table, column, type). init() adds any that are missing.
-MIGRATIONS = (("tokens", "owner_email", "TEXT"), ("machines", "owner_email", "TEXT"))
+MIGRATIONS = (("tokens", "owner_email", "TEXT"), ("machines", "owner_email", "TEXT"),
+              # many organisations per hub: people, tokens, machines and admin actions belong to one
+              ("accounts", "org_id", "TEXT"), ("tokens", "org_id", "TEXT"), ("machines", "org_id", "TEXT"), ("admin_log", "org_id", "TEXT"))
 
 _PG_GUARD = """
 CREATE OR REPLACE FUNCTION agentdrift_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -184,6 +188,12 @@ class Store:
                 if column not in self._columns(cx, table):
                     cx.exec(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
             cx.exec("UPDATE tokens SET role = 'auditor' WHERE role = 'viewer'")  # 0.1 "viewer" = read everything
+            # A hub from the one-organisation release: its organisation becomes the first of many.
+            old = cx.one("SELECT name, created_at, created_by FROM org WHERE id = 1")
+            if old and not cx.one("SELECT id FROM orgs LIMIT 1"):
+                cx.exec("INSERT INTO orgs (id, name, created_at, created_by) VALUES ('o-first', %s, %s, %s)", (old["name"], old["created_at"], old["created_by"]))
+                for table in ("accounts", "tokens", "machines"):
+                    cx.exec(f"UPDATE {table} SET org_id = 'o-first' WHERE org_id IS NULL")
             if self.dialect == "postgres":
                 cx.exec(_PG_GUARD)
                 for table in APPEND_ONLY:
