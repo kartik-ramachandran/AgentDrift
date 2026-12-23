@@ -102,10 +102,18 @@ A local web app with five pages:
 **Deciding is always a deliberate, visible action.** Nothing pops up or slides in. The decision section sits in the page, directly below the changes it applies to:
 
 - **Identity is not typed.** It shows who you are, taken from your git identity and Windows account, and the server ignores any name sent with a request. Every decision is signed with your SSH key when one is available.
-- **Approving needs a reason and a review.** It takes a note, a ticked "I read every change shown above" box and, for critical changes, typing `APPROVE`. Rejecting needs a note.
+- **Approving needs a reason and a review.** It takes a note, the "I read every change shown above" switch and, for critical changes, a press and hold on the approve button. Rejecting needs a note.
 - **Batch is limited to lower risk.** It only takes changes below high, and its decision section unlocks after you have scrolled past every change. High and critical changes are decided one at a time.
 - **You decide on exactly what you saw.** Each decision carries the fingerprints you reviewed. If a file changed in the meantime, the decision is refused and the change comes back for review.
 - **The server enforces all of this,** not just the page. It binds to `127.0.0.1` and requires a per-session token and matching Host/Origin, which blocks other websites and DNS rebinding. A strict CSP is in place, and repository content is always rendered as text.
+
+### Review partner
+
+Open a pending change and press **Brief me**: Claude reads the change and, in the page above your decision, explains in plain words what changed and why it matters, gives its own read of the risk (and says so when it disagrees with agentdrift's rule), lists what to check, and drafts a note for approving and one for rejecting, in the style of your earlier notes.
+
+- **It never decides.** Nothing it returns can approve or reject anything. **Use as my note** copies a draft into your note, and the decision stays locked until you have changed it: a note has to be yours.
+- **Two engines.** The **Claude CLI** signed in on this machine (run with no tools, no MCP servers and no saved session, in an empty folder), or the **Claude API** (`pip install "agentdrift[partner]"`, then `ANTHROPIC_API_KEY` or `ant auth login`; agentdrift stores no key). When both are present you pick one on the card. `partner: auto | cli | api | off` and `partner_model` in `.agentdrift/config.yaml` (or `AGENTDRIFT_PARTNER`) set the default; the API engine uses `claude-opus-5-5` with server-side refusal fallbacks.
+- **What is sent, and only when you press the button:** that change's findings, diffs and configuration, with secret-looking values masked to `•••`, plus a few of your own earlier notes for tone. Repository content is framed as data to review, so an agent prompt that tries to talk the reviewer into approving is called out rather than obeyed.
 
 Agent denials are opt-in (`--agent-logs` or `agent_logs: true`) because they come from your local session transcripts. The dashboard keeps only the tool, a redacted preview of up to 160 characters (secret-looking values become `•••`), the reason, the time and the project, never conversation text. Nothing leaves the machine.
 

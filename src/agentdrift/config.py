@@ -39,6 +39,13 @@ agent_logs: false
 # see the fleet; everyone else sees this machine. Defaults to the hub this machine's worker reports to.
 # hub_url: https://agentdrift.example.com
 
+# Review partner: on a pending change, Claude explains what changed and why it matters, and drafts
+# a decision note for you to edit. It never approves or rejects. Only runs when you press "Brief me".
+#   auto: the Claude CLI if installed, else the Claude API      cli: the Claude CLI signed in here
+#   api:  the Claude API (pip install anthropic; ANTHROPIC_API_KEY or `ant auth login`)    off: hide it
+# partner: auto
+# partner_model: claude-opus-5-5   # default: "opus" for the CLI, claude-opus-5-5 for the API
+
 # Surface ids (glob) to leave out entirely, e.g. "memory:docs/**".
 ignore: []
 
@@ -63,6 +70,8 @@ class Config:
     signing_key: str | None = None
     agent_logs: bool = False
     hub_url: str | None = None
+    partner: str = "auto"
+    partner_model: str | None = None
 
     @classmethod
     def load(cls, path: Path) -> "Config":
@@ -93,4 +102,13 @@ class Config:
             signing_key=str(data["signing_key"]) if data.get("signing_key") else None,
             agent_logs=bool(data.get("agent_logs", False)),
             hub_url=str(data["hub_url"]) if data.get("hub_url") else None,
+            partner=_partner(path, data.get("partner", "auto")),
+            partner_model=str(data["partner_model"]) if data.get("partner_model") else None,
         )
+
+
+def _partner(path: Path, value: Any) -> str:
+    text = "off" if value is False else str(value or "auto").strip().lower()
+    if text not in {"auto", "cli", "api", "off"}:
+        raise ValueError(f"{path}: partner must be one of auto, cli, api, off")
+    return text

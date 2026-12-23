@@ -23,6 +23,7 @@ import threading
 import urllib.error
 import urllib.request
 import webbrowser
+from urllib.parse import parse_qs, urlsplit
 from pathlib import Path
 from urllib.parse import urlparse
 from collections import defaultdict
@@ -34,6 +35,7 @@ from typing import Any
 
 from . import signing
 from .model import Severity
+from .partner import Partner, available as partner_engines, build_prompt, engine_from_env, pick_engine
 from .service import StaleReview, Workspace
 
 MAX_BODY = 1_000_000
@@ -294,8 +296,34 @@ def hub_call(base: str, method: str, path: str, cookie: str | None = None, body:
         return exc.code, exc.read(), dict(exc.headers or {})
 
 
-def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], denials: DenialFeed, session: Session | None = None):
+def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], denials: DenialFeed, session: Session | None = None,
+                 partner: Partner | None = None):
     session = session or Session(default_hub_url(ws))
+    partner = partner or Partner(engine_from_env(ws.config.partner), ws.config.partner_model)
+
+    def handle_partner(_ws: Workspace, body: dict[str, Any]) -> Any:
+        """Start (or return) a brief for one pending surface. It reads; it never decides."""
+        sid, fingerprint = body.get("surface"), body.get("fingerprint")
+        if not isinstance(sid, str) or not (fingerprint is None or isinstance(fingerprint, str)):
+            raise DecisionRejected("surface and fingerprint are required")
+        if not partner.enabled:
+            raise DecisionRejected("The review partner is switched off (partner: off in .agentdrift/config.yaml).")
+        st = build_state(ws)
+        surface = next((x for x in st["surfaces"] if x["id"] == sid), None)
+        if surface is None:
+            return HTTPStatus.NOT_FOUND, {"error": "unknown surface"}
+        if not surface["approvable"]:
+            raise DecisionRejected("Nothing is waiting for a decision on this surface.")
+        if surface["fingerprint"] != fingerprint:
+            return HTTPStatus.CONFLICT, {"error": "This changed since the page loaded. Review it again.", "stale": [sid]}
+        engine = pick_engine(body.get("engine"), partner.engine)
+        if not partner_engines()[engine]:
+            raise DecisionRejected("The Claude CLI is not installed on this machine." if engine == "cli"
+                                   else "The Claude API engine needs the SDK: pip install anthropic")
+        notes = [e["note"] for e in st["log"] if e.get("by") == st["identity"] and e.get("note")][:6]
+        system, user = build_prompt(surface, notes, st["rules"]["min_note"])
+        return partner.start(sid, str(fingerprint), engine, system, user, again=bool(body.get("again")))
+
     web = resources.files("agentdrift").joinpath("web")
     # Inlined as a data: URI (the CSP allows only data: images). Prefer the 128 px copy: the 1.3 MB
     # original would be embedded twice (sidebar + tab icon) on every page load.
@@ -441,6 +469,12 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                     return self._json(HTTPStatus.OK, build_state(ws))
                 except Exception as exc:  # surface scan errors in the UI instead of a dead page
                     return self._reject(HTTPStatus.INTERNAL_SERVER_ERROR, f"scan failed: {exc}")
+            if self.path == "/api/partner":
+                return self._json(HTTPStatus.OK, partner.info())
+            if self.path.startswith("/api/partner/brief?"):
+                q = parse_qs(urlsplit(self.path).query)
+                one = lambda k: (q.get(k) or [""])[0]  # noqa: E731
+                return self._json(HTTPStatus.OK, partner.snapshot(one("surface"), one("fingerprint") or "None", pick_engine(one("engine") or None, partner.engine)))
             if self.path.startswith("/api/denials"):
                 if self.path.endswith("?refresh=1") and denials.status != "loading":
                     denials.status = "loading"
@@ -463,7 +497,7 @@ def make_handler(ws: Workspace, token: str, nonce: str, port_ref: list[int], den
                         pass
                 session.reset()
                 return self._json(HTTPStatus.OK, {"ok": True})
-            handlers = {"/api/approve": handle_approve, "/api/reject": handle_reject, "/api/signin": self._signin}
+            handlers = {"/api/approve": handle_approve, "/api/reject": handle_reject, "/api/partner": handle_partner, "/api/signin": self._signin}
             if self.path not in handlers:
                 return self._reject(HTTPStatus.NOT_FOUND, "not found")
             if self.path != "/api/signin" and session.view != "local":

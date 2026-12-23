@@ -597,6 +597,35 @@ dialog.palette { margin-top: 12vh; }
 .login .sheet input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--focus); background: var(--panel); }
 .login .sheet .role-h { display: flex; align-items: center; gap: 8px; font-weight: 750; }
 
+
+/* review partner: Claude's brief, inline above the decision */
+.partner { overflow: hidden; }
+.partner::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, var(--mint), var(--lav), var(--brand)); }
+.partner-h { display: flex; align-items: center; gap: 14px; padding: 20px 24px 6px; flex-wrap: wrap; }
+.partner-h .ico { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; color: var(--ink); background: var(--glint); background-size: 260% 100%; box-shadow: 0 10px 24px -10px rgba(82,224,177,.8); rotate: -6deg; }
+.partner-h h3 { margin: 0; font-size: 20px; font-weight: 750; letter-spacing: -.3px; }
+.partner-h .sub { color: var(--muted); font-size: 12.5px; }
+.partner-b { padding: 12px 24px 22px; }
+.partner-ask { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.partner-ask .muted { flex: 1 1 320px; }
+.partner-wait { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: var(--bg-soft); border: 1px solid var(--line); color: var(--accent); }
+.partner-wait b { color: var(--text); }
+.brief { display: grid; gap: 14px; animation: rise-in .6s var(--glide) both; }
+.brief .lead { margin: 0; font-size: 16.5px; line-height: 1.5; font-weight: 550; }
+.brief-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.brief-row .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .9px; color: var(--faint); font-weight: 750; padding-top: 3px; }
+.risk-line { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; flex-wrap: wrap; }
+.checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.checks li { display: flex; gap: 8px; align-items: flex-start; } .checks li svg { margin-top: 3px; color: var(--accent); }
+.drafts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.draft { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--bg-soft); }
+.draft .quote { margin: 0; flex: 1; background: var(--panel); }
+.draft.ok .quote { border-left-color: var(--good); } .draft.no .quote { border-left-color: var(--crit); }
+.draft-h { display: flex; gap: 6px; align-items: center; } .draft.ok .draft-h svg { color: var(--good-ink); } .draft.no .draft-h svg { color: var(--crit-ink); }
+.draft .btn { align-self: flex-start; }
+.brief-foot { display: flex; gap: 8px; align-items: center; color: var(--faint); font-size: 12px; padding-top: 12px; border-top: 1px dashed var(--line); flex-wrap: wrap; }
+@media (max-width: 760px) { .brief-row, .drafts { grid-template-columns: 1fr; gap: 6px; } }
+
 @media (max-width: 1320px) {
   nav.menu a:not([aria-current="page"]) .lbl-t { display: none; }
   nav.menu a:not([aria-current="page"]) { padding: 7px 11px; }
@@ -695,6 +724,7 @@ const ui = {
   q: "", sevMin: "", eco: "", status: "", decision: "all", reviewer: "", detailTab: "changes", diffMode: "unified",
   denials: null, denialQ: "", denialSource: "", denialReason: "",
   drafts: {}, results: {}, batchExcluded: new Set(), batchSeenEnd: false, chartTables: new Set(), copied: "",
+  partner: null, briefs: {}, partnerEngine: null,
 };
 
 // ---------------------------------------------------------------- DOM helpers
@@ -1380,6 +1410,7 @@ function detailView(s) {
     h("div", {}, h("b", { text: `Rejected by ${shortName(s.rejection.by)} · ${rel(s.rejection.at)}` }), h("div", { text: s.rejection.note || "" }),
       h("div", { style: { marginTop: "4px", opacity: ".85" }, text: "It stays unapproved until it is reverted. You can still approve it below if the decision has changed." }))));
   const key = `one:${s.id}`;
+  if (s.approvable && !ui.results[key] && ui.partner && ui.partner.enabled) parts.push(partnerCard(s, key));
   if (ui.results[key]) parts.push(resultBox(ui.results[key], key));
   else if (s.approvable) parts.push(decisionSection([s], key));
   else if (s.status === "approved" && s.approval) parts.push(h("div", { class: "notice good" }, icon("shieldok"),
@@ -1436,6 +1467,86 @@ function signedChip(signed) {
     : h("span", { class: "chip neutral", title: "Recorded without a signature" }, icon("key"), "Unsigned");
 }
 
+
+// ---------------------------------------------------------------- review partner (Claude briefs you; you decide)
+async function loadPartner() {
+  const { ok, data } = await api("/api/partner");
+  if (ok) { ui.partner = data; if (!ui.partnerEngine) ui.partnerEngine = data.default; if (ui.route.page === "review") renderPage(); }
+}
+const briefKey = (s, engine) => `${s.id}|${s.fingerprint}|${engine}`;
+async function askPartner(s, again = false) {
+  const engine = ui.partnerEngine, k = briefKey(s, engine);
+  ui.briefs[k] = { status: "working" }; renderPage();
+  const { ok, status, data } = await api("/api/partner", { surface: s.id, fingerprint: s.fingerprint, engine, again });
+  if (!ok) { ui.briefs[k] = { status: "error", error: data.error || `Request failed (${status})` }; if (status === 409) await load(); else renderPage(); return; }
+  ui.briefs[k] = data; renderPage();
+  if (data.status === "working") pollPartner(s, engine);
+}
+function pollPartner(s, engine) {
+  const k = briefKey(s, engine);
+  setTimeout(async () => {
+    const q = new URLSearchParams({ surface: s.id, fingerprint: String(s.fingerprint), engine });
+    const { ok, data } = await api(`/api/partner/brief?${q}`);
+    if (!ok) return;
+    const was = ui.briefs[k] && ui.briefs[k].status;
+    ui.briefs[k] = data;
+    if (data.status === "working") return pollPartner(s, engine);
+    if (was !== data.status && ui.route.page === "review" && ui.route.id === s.id) { const keep = window.scrollY; renderPage(); window.scrollTo(0, keep); }
+  }, 1500);
+}
+function useDraft(key, text) {
+  const draft = (ui.drafts[key] ||= { note: "", reviewed: false, error: "" });
+  draft.note = text; draft.fromClaude = text;
+  const keep = window.scrollY; renderPage(); window.scrollTo(0, keep);
+  const box = $(`note-${key}`); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); box.scrollIntoView({ block: "center", behavior: REDUCED ? "auto" : "smooth" }); }
+}
+function partnerCard(s, key) {
+  const P = ui.partner, engine = ui.partnerEngine;
+  const have = P.engines || {}, both = have.cli && have.api;
+  const label = { cli: "Claude CLI", api: "Claude API" };
+  const k = briefKey(s, engine), b = ui.briefs[k];
+  if (!b && s.fingerprint !== undefined) {  // a brief may already exist from before a reload
+    const q = new URLSearchParams({ surface: s.id, fingerprint: String(s.fingerprint), engine });
+    ui.briefs[k] = { status: "checking" };
+    api(`/api/partner/brief?${q}`).then(({ ok, data }) => { if (!ok) return; ui.briefs[k] = data; if (data.status === "working") pollPartner(s, engine); if (data.status !== "none" && ui.route.id === s.id) { const keep = window.scrollY; renderPage(); window.scrollTo(0, keep); } });
+  }
+  const engineSeg = both ? seg([{ value: "cli", label: "Claude CLI", icon: "terminal" }, { value: "api", label: "API key", icon: "key" }], engine, (v) => { ui.partnerEngine = v; renderPage(); }, { label: "Engine" }) : null;
+  const headEl = h("div", { class: "partner-h" }, h("span", { class: "ico" }, icon("sparkles", "i sm")),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { text: "Review partner" }), h("div", { class: "sub", text: "Claude reads this change and briefs you. It never decides." })), engineSeg);
+  let body;
+  if (!have.cli && !have.api) {
+    body = h("div", { class: "notice" }, icon("info"), h("div", {}, h("b", { text: "No Claude engine on this machine. " }), "Install Claude Code and sign in (", h("code", { text: "claude" }), "), or ",
+      h("code", { text: "pip install anthropic" }), " and set ", h("code", { text: "ANTHROPIC_API_KEY" }), " (or run ", h("code", { text: "ant auth login" }), "). Then reload."));
+  } else if (!b || b.status === "none" || b.status === "checking") {
+    body = h("div", { class: "partner-ask" },
+      h("button", { class: "btn primary", type: "button", disabled: b && b.status === "checking", onclick: () => askPartner(s) }, icon("sparkles", "i sm"), "Brief me"),
+      h("div", { class: "muted", style: { fontSize: "12.5px" } }, `Sends this change's findings, diff and configuration to Claude through the ${label[engine]}${engine === "cli" ? " signed in on this machine" : ""}. Values that look like secrets are masked first. Claude gets no tools.`));
+  } else if (b.status === "working") {
+    body = h("div", { class: "partner-wait" }, h("span", { class: "loading-bars", "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i")),
+      h("div", {}, h("b", { text: "Claude is reading the change…" }), h("div", { class: "muted", style: { fontSize: "12.5px" }, text: "Usually under a minute. You can keep reading above." })));
+  } else if (b.status === "error") {
+    body = h("div", { class: "notice bad" }, icon("high"), h("div", { style: { flex: 1 } }, h("div", { text: b.error })),
+      h("button", { class: "btn sm", type: "button", onclick: () => askPartner(s, true) }, icon("refresh", "i xs"), "Try again"));
+  } else {
+    const r = b.brief, disagree = r.risk.level && s.worst && r.risk.level !== s.worst;
+    const note = (title, ic, text, cls) => text ? h("div", { class: `draft ${cls}` },
+      h("div", { class: "draft-h" }, icon(ic, "i sm"), h("b", { text: title })), h("div", { class: "quote", text }),
+      h("button", { class: "btn sm", type: "button", onclick: () => useDraft(key, text) }, icon("edit", "i xs"), "Use as my note")) : null;
+    body = h("div", { class: "brief" },
+      h("p", { class: "lead msg" }, richText(r.summary)),
+      r.why_it_matters ? h("div", { class: "brief-row" }, h("div", { class: "lbl", text: "Why it matters" }), h("div", { class: "msg" }, richText(r.why_it_matters))) : null,
+      h("div", { class: "brief-row" }, h("div", { class: "lbl", text: "Claude's read" }),
+        h("div", {}, h("div", { class: "risk-line" }, sevChip(r.risk.level), disagree ? h("span", { class: "chip neutral plain", text: `agentdrift says ${s.worst}` }) : null), h("div", { class: "muted msg" }, richText(r.risk.reason)))),
+      r.check.length ? h("div", { class: "brief-row" }, h("div", { class: "lbl", text: "Check before you decide" }),
+        h("ul", { class: "checks" }, r.check.map((c) => h("li", {}, icon("eye", "i xs"), h("span", { class: "msg" }, richText(c)))))) : null,
+      h("div", { class: "drafts" }, note("If you approve", "check", r.approve_note, "ok"), note("If you reject", "x", r.reject_note, "no")),
+      h("div", { class: "brief-foot" }, icon("info", "i xs"),
+        h("span", { text: `Written by Claude (${label[b.engine] || b.engine}${b.model ? ` · ${b.model}` : ""}) ${rel(b.at)}. It can be wrong. Read the change yourself; the decision below is yours.` }),
+        h("button", { class: "btn sm", type: "button", style: { marginLeft: "auto" }, onclick: () => askPartner(s, true) }, icon("refresh", "i xs"), "Ask again")));
+  }
+  return h("section", { class: "card partner", "aria-label": "Review partner" }, headEl, h("div", { class: "partner-b" }, body));
+}
+
 // ---------------------------------------------------------------- the decision
 function decisionSection(items, key) {
   const S = ui.S;
@@ -1455,13 +1566,15 @@ function decisionSection(items, key) {
   const approveBtn = critical.length ? holdButton(`Hold to approve`, () => decide("approve", items, key, draft, true))
     : h("button", { class: "btn approve", type: "button", onclick: () => decide("approve", items, key, draft) }, icon("check", "i sm"), approveLabel);
   const sync = () => {
-    const n = draft.note.trim().length, noteOk = n >= minNote;
-    counter.textContent = noteOk ? "✓ note" : `${n}/${minNote}`; counter.className = `counter${noteOk ? " ok" : ""}`;
+    const verbatim = !!draft.fromClaude && draft.note.trim() === draft.fromClaude.trim();
+    const n = draft.note.trim().length, noteOk = n >= minNote && !verbatim;
+    counter.textContent = verbatim ? "edit Claude's draft" : noteOk ? "✓ note" : `${n}/${minNote}`; counter.className = `counter${noteOk ? " ok" : ""}`;
     approveBtn.disabled = !(unlocked && noteOk && draft.reviewed);
     rejectBtn.disabled = !(unlocked && noteOk) || allRejected;
     hint.replaceChildren(icon(!unlocked || !noteOk || !draft.reviewed ? "info" : "check", "i xs"),
       allRejected && !draft.reviewed ? "Already rejected in exactly this state. Approve only if the decision has changed."
       : !unlocked ? "Scroll through every change above to unlock"
+      : verbatim ? "This is Claude's draft word for word. Make it yours before deciding."
       : !noteOk ? `Write a note (at least ${minNote} characters)` : !draft.reviewed ? "Switch on the review confirmation to approve"
       : critical.length ? "Press and hold to approve the critical change" : "Ready to decide");
   };
@@ -2270,6 +2383,7 @@ async function startLocal() {
   parseRoute();
   render();
   load();
+  loadPartner();
 }
 Stage.start();
 if (HOST === "hub") HubApp.boot(); else startLocal();
